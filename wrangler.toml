@@ -1,0 +1,17 @@
+# Root-level config so `npx wrangler deploy` works from the repo root
+# (identical to site/wrangler.toml, with paths relative to here).
+name = "cat-radar"
+main = "site/worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./site/public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+GH_REPO = "gamnetic/cat-radar"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "cat-radar"
