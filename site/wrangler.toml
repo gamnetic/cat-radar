@@ -1,7 +1,13 @@
-# Cloudflare Pages config (Pages reads this file; root directory of the Pages project = "site")
+# Cloudflare Worker (static assets + API). In the Cloudflare build settings:
+#   Root directory: site      Deploy command: npx wrangler deploy (default)
 name = "cat-radar"
-pages_build_output_dir = "./public"
+main = "worker.js"
 compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true   # so the login check also protects the pages
 
 [vars]
 GH_REPO = "gamnetic/cat-radar"
@@ -10,6 +16,6 @@ GH_REPO = "gamnetic/cat-radar"
 binding = "BUCKET"
 bucket_name = "cat-radar"
 
-# Secrets (set in Cloudflare dashboard, NOT here):
+# Secrets (set in Cloudflare dashboard -> the Worker -> Settings -> Variables and Secrets, type "Secret"):
 #   APP_PASSWORD  - login password
 #   GH_TOKEN      - GitHub fine-grained token (Actions: read & write on this repo)

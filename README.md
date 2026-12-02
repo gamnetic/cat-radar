@@ -5,7 +5,7 @@
 - **GitHub Actions**（`job/`）每 30 分钟醒一次，按贝尔格莱德时间决定做什么：
   05:00 / 11:00 / 17:00 / 21:00 抓取 + 出选题（猫 3 个、热梗 3 个，可能晚几分钟），其余时间每小时更新免费源，每天清理 3 天前的内容
 - **Cloudflare R2** 存数据和视频（3 天内约 1GB，免费额度 10GB，流量免费）
-- **Cloudflare Pages**（`site/`）网站 + 登录，地址 `https://cats.henmeme.com`
+- **Cloudflare Worker**（`site/`）网站 + 登录，地址 `https://cats.henmeme.com`
 
 ---
 
@@ -58,22 +58,20 @@ GitHub 头像 → **Settings → Developer settings → Personal access tokens �
 - Permissions → Repository permissions → **Actions: Read and write**
 - 生成后复制
 
-### 5. Cloudflare Pages（网站）
+### 5. Cloudflare Worker（网站）
 
-1. Cloudflare 后台 → **Workers & Pages → Create → Pages → Connect to Git** → 选 `gamnetic/cat-radar`
-2. 构建设置：
-   - Framework preset：**None**
+1. Cloudflare 后台 → **Workers & Pages → Create application → From Git repository** → 选 `gamnetic/cat-radar`
+2. 设置：
+   - Project name：`cat-radar`
    - Build command：**留空**
-   - Build output directory：`public`
-   - Root directory（Advanced）：`site`
-3. **Save and Deploy**
-4. 部署完成后：项目 → **Settings → Variables and Secrets → Add**，类型选 **Secret**：
+   - Deploy command：`npx wrangler deploy`（默认）
+   - Root directory（Advanced / Path）：`site`
+3. 部署完成后：Worker → **Settings → Variables and Secrets → Add**，类型选 **Secret**：
    - `APP_PASSWORD` = 登录密码
    - `GH_TOKEN` = 第 4 步的令牌
-5. **Deployments** → 最新一次右边 **⋯ → Retry deployment**（让密钥生效）
-6. 项目 → **Custom domains → Set up a custom domain** → `cats.henmeme.com`（DNS 自动添加）
+4. Worker → **Settings → Domains & Routes → Add → Custom domain** → `cats.henmeme.com`
 
-R2 绑定已经写在 `site/wrangler.toml`，不用在后台手动加。
+R2 绑定和静态文件配置都在 `site/wrangler.toml`，不用在后台手动加。
 
 ### 6. 第一次运行
 
