@@ -1,0 +1,52 @@
+name: tick
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'   # every 30 min (UTC); the job decides what to do based on Belgrade time
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'auto | round | pending'
+        required: false
+        default: 'auto'
+
+concurrency:
+  group: cat-radar
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: job
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: job/package-lock.json
+      - run: npm ci --omit=dev
+      - name: run
+        run: node src/run.js
+        env:
+          TASK: ${{ inputs.task || 'auto' }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'cat-radar' }}
+          # optional overrides (Settings -> Secrets and variables -> Actions -> Variables)
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_FALLBACK_MODEL: ${{ vars.GEMINI_FALLBACK_MODEL }}
+          APIFY_TIKTOK_ACTOR: ${{ vars.APIFY_TIKTOK_ACTOR }}
+          APIFY_INSTAGRAM_ACTOR: ${{ vars.APIFY_INSTAGRAM_ACTOR }}
+          APIFY_X_ACTOR: ${{ vars.APIFY_X_ACTOR }}
+          APIFY_INPUT_CAT_TIKTOK: ${{ vars.APIFY_INPUT_CAT_TIKTOK }}
+          APIFY_INPUT_CAT_INSTAGRAM: ${{ vars.APIFY_INPUT_CAT_INSTAGRAM }}
+          APIFY_INPUT_CAT_X: ${{ vars.APIFY_INPUT_CAT_X }}
+          APIFY_INPUT_MEME_TIKTOK: ${{ vars.APIFY_INPUT_MEME_TIKTOK }}
+          APIFY_INPUT_MEME_X: ${{ vars.APIFY_INPUT_MEME_X }}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · 猫猫热点雷达</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+  <form id="f" class="login-box">
+    <img src="/icon.svg" width="72" height="72" alt="">
+    <h1>猫猫热点雷达</h1>
+    <input type="password" name="password" placeholder="密码" autofocus required>
+    <button>进入</button>
+    <p id="err" class="err"></p>
+  </form>
+<script>
+document.getElementById('f').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password: e.target.password.value }) });
+  if (r.ok) location.href = new URLSearchParams(location.search).get('next') || '/';
+  else document.getElementById('err').textContent = (await r.json()).error || '登录失败';
+};
+</script>
+</body>
+</html>

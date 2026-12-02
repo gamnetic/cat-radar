@@ -1,0 +1,15 @@
+# Cloudflare Pages config (Pages reads this file; root directory of the Pages project = "site")
+name = "cat-radar"
+pages_build_output_dir = "./public"
+compatibility_date = "2025-01-01"
+
+[vars]
+GH_REPO = "gamnetic/cat-radar"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "cat-radar"
+
+# Secrets (set in Cloudflare dashboard, NOT here):
+#   APP_PASSWORD  - login password
+#   GH_TOKEN      - GitHub fine-grained token (Actions: read & write on this repo)

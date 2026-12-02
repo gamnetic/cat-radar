@@ -1,0 +1,19 @@
+{
+  "name": "cat-radar-job",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Runs in GitHub Actions: collects viral cat & meme posts, asks Gemini for ideas, stores everything in Cloudflare R2",
+  "type": "module",
+  "scripts": {
+    "tick": "node src/run.js",
+    "mock": "MOCK=1 LOCAL_R2_DIR=../.localr2 TASK=round node src/run.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "cheerio": "^1.0.0",
+    "dotenv": "^16.4.5"
+  }
+}

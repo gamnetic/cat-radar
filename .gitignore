@@ -1,0 +1,5 @@
+node_modules/
+.env
+.localr2/
+.wrangler/
+*.log
