@@ -2,7 +2,7 @@
 import { config } from './config.js';
 import { S, daysAgo } from './state.js';
 import * as r2 from './r2.js';
-import { geminiCallsToday } from './analyze.js';
+import { geminiCallsToday, lastModel } from './analyze.js';
 
 const slim = (p) => p && ({
   key: p.key, platform: p.platform, column: p.column, url: p.url, text: (p.text || '').slice(0, 300), author: p.author,
@@ -38,7 +38,7 @@ export async function writeViews() {
     ideasPerSlot: config.ideasPerSlot,
     runs: [...db.runs].reverse().slice(0, 10),
     apify: { configured: !!config.apify.token, usage: db.lastUsage, capUsd: config.apify.monthlyCapUsd, perItemUsd: db.cost.perItemUsd, split: config.apify.split },
-    gemini: { configured: !!config.gemini.key, model: config.gemini.model, callsToday: geminiCallsToday(), cap: config.gemini.dailyCap },
+    gemini: { configured: !!config.gemini.key || !!(config.llm.baseUrl && config.llm.key), model: lastModel || (config.llm.key ? config.llm.model : config.gemini.model), callsToday: geminiCallsToday(), cap: config.gemini.dailyCap },
     watchTerms: db.watchTerms,
     lastManualAt: db.lastManualAt,
   });

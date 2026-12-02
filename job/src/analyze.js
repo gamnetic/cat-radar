@@ -5,7 +5,7 @@ const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export const geminiCallsToday = () => S.db.geminiCalls[today()] || 0;
 
-async function callModel(model, prompt) {
+async function callGemini(model, prompt) {
   const res = await fetch(`${API}/${model}:generateContent?key=${config.gemini.key}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -15,32 +15,71 @@ async function callModel(model, prompt) {
     }),
     signal: AbortSignal.timeout(180_000),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => '');
-    const err = new Error(`Gemini(${model}) HTTP ${res.status}: ${t.slice(0, 250)}`);
-    err.status = res.status;
-    throw err;
-  }
+  if (!res.ok) throw new Error(`Gemini(${model}) HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
   const j = await res.json();
   return (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 }
 
+// OpenAI-compatible chat completions (Cloudflare Workers AI, Groq, OpenRouter...)
+async function callOpenAI(model, prompt) {
+  const { baseUrl, key } = config.llm;
+  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: 'You output only valid JSON, no markdown, no commentary.' },
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.7,
+      max_tokens: 8000,
+    }),
+    signal: AbortSignal.timeout(240_000),
+  });
+  if (!res.ok) throw new Error(`LLM(${model}) HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+  const j = await res.json();
+  const msg = j?.choices?.[0]?.message || {};
+  const text = typeof msg.content === 'string' ? msg.content
+    : Array.isArray(msg.content) ? msg.content.map((c) => c.text || '').join('') : '';
+  if (!text.trim()) throw new Error(`LLM(${model}) 返回为空`);
+  return text;
+}
+
+function providers() {
+  const list = [];
+  if (config.llm.baseUrl && config.llm.key) {
+    list.push([config.llm.model, (p) => callOpenAI(config.llm.model, p)]);
+    if (config.llm.fallbackModel) list.push([config.llm.fallbackModel, (p) => callOpenAI(config.llm.fallbackModel, p)]);
+  }
+  if (config.gemini.key) {
+    list.push([config.gemini.model, (p) => callGemini(config.gemini.model, p)]);
+    if (config.gemini.fallbackModel) list.push([config.gemini.fallbackModel, (p) => callGemini(config.gemini.fallbackModel, p)]);
+  }
+  return list;
+}
+
 async function gemini(prompt) {
-  if (!config.gemini.key) throw new Error('GEMINI_API_KEY 未设置');
+  const list = providers();
+  if (!list.length) throw new Error('没有配置 AI 模型（CF_AI_TOKEN 或 GEMINI_API_KEY）');
   const db = S.db;
   const d = today();
-  if ((db.geminiCalls[d] || 0) >= config.gemini.dailyCap) throw new Error(`今天 Gemini 已调用 ${config.gemini.dailyCap} 次，达到上限`);
+  if ((db.geminiCalls[d] || 0) >= config.gemini.dailyCap) throw new Error(`今天 AI 已调用 ${config.gemini.dailyCap} 次，达到上限`);
   db.geminiCalls[d] = (db.geminiCalls[d] || 0) + 1;
-  let text;
-  try {
-    text = await callModel(config.gemini.model, prompt);
-  } catch (e) {
-    // quota exhausted / model retired -> try the lighter model once
-    if (![429, 404, 403].includes(e.status) || !config.gemini.fallbackModel) throw e;
-    text = await callModel(config.gemini.fallbackModel, prompt);
+  const errors = [];
+  for (const [name, call] of list) {
+    try {
+      const out = parseJson(await call(prompt));
+      lastModel = name;
+      return out;
+    } catch (e) {
+      errors.push(e.message);
+    }
   }
-  return parseJson(text);
+  throw new Error(errors.join(' || '));
 }
+
+export let lastModel = null;
 
 function parseJson(text) {
   const cleaned = text.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();

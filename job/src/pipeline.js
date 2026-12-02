@@ -85,11 +85,11 @@ export async function collect(log) {
       const extra = db.watchTerms.slice(-3).map((w) => w.term);
       for (const s of src.apifySources()) {
         const budget = perRun * config.apify.split[s.column] * s.weight;
-        const count = Math.min(200, Math.floor(budget / perItem));
+        const count = Math.min(200, Math.floor(budget / perItem)); // maxItems is the real cost cap
         if (count < 5) { log(`${s.id}: 预算不足，跳过`); continue; }
         const input = config.apify.inputOverride(s.id) || s.build(count, extra);
         jobs.push({ name: s.id, col: s.column, apify: true,
-          fn: async () => (await runActor(s.actor, input, count, Math.max(0.01, budget * 1.3))).map(s.map) });
+          fn: async () => (await runActor(s.actor, input, count, Math.max(0.5, budget * 1.3))).map(s.map) });
       }
     }
     jobs.push({ name: 'reddit_cat', col: 'cat', fn: src.redditCats });

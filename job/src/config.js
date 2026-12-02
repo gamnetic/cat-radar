@@ -45,6 +45,17 @@ export const config = {
     inputOverride: (id) => json(env['APIFY_INPUT_' + id.toUpperCase()]),
   },
 
+  // OpenAI-compatible LLM. Default: Cloudflare Workers AI (free 10k neurons/day) when CF_AI_TOKEN is set.
+  llm: {
+    baseUrl: env.LLM_BASE_URL || ((env.CF_ACCOUNT_ID || env.R2_ACCOUNT_ID) && env.CF_AI_TOKEN
+      ? `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID || env.R2_ACCOUNT_ID}/ai/v1` : ''),
+    key: env.LLM_API_KEY || env.CF_AI_TOKEN || '',
+    model: env.LLM_MODEL || '@cf/openai/gpt-oss-120b',
+    fallbackModel: env.LLM_FALLBACK_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  },
+
+  reddit: { clientId: env.REDDIT_CLIENT_ID || '', clientSecret: env.REDDIT_CLIENT_SECRET || '' },
+
   gemini: {
     key: env.GEMINI_API_KEY || '',
     model: env.GEMINI_MODEL || 'gemini-flash-latest',

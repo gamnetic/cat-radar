@@ -58,8 +58,35 @@ const TT_FLAGS = {
 
 // ---------- Free sources ----------
 
+// Reddit blocks anonymous requests from cloud IPs (GitHub Actions). With a free Reddit "script" app
+// (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET) we use the official OAuth API instead.
+let redditToken = null;
+async function redditAuth() {
+  const { clientId, clientSecret } = config.reddit;
+  if (!clientId || !clientSecret) return null;
+  if (redditToken) return redditToken;
+  const r = await fetch('https://www.reddit.com/api/v1/access_token', {
+    method: 'POST',
+    headers: {
+      authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+      'content-type': 'application/x-www-form-urlencoded',
+      'user-agent': 'cat-radar/1.0 (personal trend tool)',
+    },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!r.ok) throw new Error(`Reddit OAuth HTTP ${r.status}`);
+  redditToken = (await r.json()).access_token;
+  return redditToken;
+}
+
 async function reddit(subs, column, limit = 40) {
-  const j = JSON.parse(await fetchText(`https://www.reddit.com/r/${subs}/top.json?t=day&limit=${limit}&raw_json=1`));
+  const token = await redditAuth();
+  const path = `/r/${subs}/top?t=day&limit=${limit}&raw_json=1`;
+  const text = token
+    ? await fetchText(`https://oauth.reddit.com${path}`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'cat-radar/1.0 (personal trend tool)' } })
+    : await fetchText(`https://www.reddit.com${path.replace('/top?', '/top.json?')}`);
+  const j = JSON.parse(text);
   return (j?.data?.children || [])
     .map((c) => c.data)
     .filter((d) => !d.over_18 && !d.stickied)

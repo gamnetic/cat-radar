@@ -44,7 +44,9 @@ git push -u origin main
 | Name | 值 |
 |---|---|
 | `APIFY_TOKEN` | Apify 的 token |
-| `GEMINI_API_KEY` | Gemini 的 key |
+| `CF_AI_TOKEN` | Cloudflare API 令牌（Workers AI 权限），AI 分析用，每天免费 |
+| `GEMINI_API_KEY` | 可选：Gemini 的 key（账号能用免费额度时作为备用） |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | 可选：Reddit 应用凭证（不填则 Reddit 来源会被拦） |
 | `R2_ACCOUNT_ID` | 第 2 步的 Account ID |
 | `R2_ACCESS_KEY_ID` | 第 2 步的 Access Key ID |
 | `R2_SECRET_ACCESS_KEY` | 第 2 步的 Secret Access Key |
@@ -95,7 +97,7 @@ GitHub 仓库 → Settings → Secrets and variables → Actions → **Variables
 
 | Variable | 作用 |
 |---|---|
-| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | 模型名，以 AI Studio 显示为准（默认 gemini-flash-latest / gemini-flash-lite-latest） |
+| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Workers AI 模型（默认 @cf/openai/gpt-oss-120b / @cf/meta/llama-3.3-70b-instruct-fp8-fast） |
 | `APIFY_TIKTOK_ACTOR` / `APIFY_INSTAGRAM_ACTOR` / `APIFY_X_ACTOR` | 换爬虫 |
 | `APIFY_INPUT_CAT_TIKTOK` 等 | 爬虫输入参数（完整 JSON） |
 
