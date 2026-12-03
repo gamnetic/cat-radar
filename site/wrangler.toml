@@ -10,6 +10,9 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = true   # so the login check also protects the pages
 
+[triggers]
+crons = ["7,37 * * * *"]   # wake the GitHub Actions job every 30 min
+
 [vars]
 GH_REPO = "gamnetic/cat-radar"
 

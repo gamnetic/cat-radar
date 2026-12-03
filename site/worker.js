@@ -41,8 +41,15 @@ async function route(request, env) {
   return env.ASSETS.fetch(request);
 }
 
+import { dispatch } from './lib/common.js';
+
 export default {
   async fetch(request, env) {
     return middleware.onRequest({ request, env, next: () => route(request, env) });
+  },
+  // Reliable clock: GitHub's own cron is often delayed or skipped, so Cloudflare wakes the job every 30 min.
+  // The job itself decides (by Belgrade time) whether it's time to refresh; extra wake-ups are harmless.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dispatch(env, 'auto'));
   },
 };
