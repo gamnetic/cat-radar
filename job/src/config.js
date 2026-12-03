@@ -29,7 +29,7 @@ export const config = {
 
   apify: {
     token: env.APIFY_TOKEN || '',
-    monthlyCapUsd: num(env.APIFY_MONTHLY_CAP_USD, 4.6),
+    monthlyCapUsd: num(env.APIFY_MONTHLY_CAP_USD, 4.9), // free plan = $5; going over freezes the account until next cycle
     estCostPer1k: num(env.APIFY_EST_COST_PER_1K, 1.0),
     actors: {
       tiktok: env.APIFY_TIKTOK_ACTOR || 'clockworks/tiktok-scraper',          // creator profiles

@@ -100,8 +100,10 @@ async function planBudget(log) {
   const perItem = c.perItemUsd ?? config.apify.estCostPer1k / 1000;
   const perRun = Math.max(0, (config.apify.monthlyCapUsd - used) / runsLeft);
   const daysLeft = Math.max(1, (end - Date.now()) / 864e5);
-  log(`Apify 本周期已用 $${used.toFixed(3)} / 上限 $${config.apify.monthlyCapUsd}，剩约 ${daysLeft.toFixed(0)} 天，平均每天可用 $${((config.apify.monthlyCapUsd - used) / daysLeft).toFixed(3)}`);
-  return { used };
+  // spend what's left evenly: >1 = we've been under-spending -> fetch more, <1 = over-spending -> fetch less
+  const factor = Math.min(2.5, Math.max(0.3, (config.apify.monthlyCapUsd - used) / daysLeft / (config.apify.monthlyCapUsd / 30)));
+  log(`Apify 本周期已用 $${used.toFixed(3)} / 上限 $${config.apify.monthlyCapUsd}，剩约 ${daysLeft.toFixed(0)} 天，本轮抓取量系数 ×${factor.toFixed(2)}`);
+  return { used, factor };
 }
 
 // ---------- collect ----------
@@ -115,7 +117,7 @@ export async function collect(log, opts = {}) {
   } else if (!config.apify.token) {
     log('未设置 APIFY_TOKEN，无法抓取');
   } else {
-    const { used } = await planBudget(log);
+    const { used, factor = 1 } = await planBudget(log);
     if (used != null && used >= config.apify.monthlyCapUsd) {
       log('Apify 本周期额度已用到上限，本次不抓取');
       return;
@@ -129,7 +131,7 @@ export async function collect(log, opts = {}) {
       if (s.hours && !(opts.slotHour != null ? s.hours.includes(opts.slotHour) : s.id !== 'ig')) continue; // IG never on manual runs
       // items per run = (monthly cap x share) / (runs per month x price per item)
       const runsPerMonth = (s.hours || config.slots).length * 30;
-      const count = Math.max(5, Math.min(s.maxCount, Math.floor((config.apify.monthlyCapUsd * share) / (runsPerMonth * s.unitUsd))));
+      const count = Math.max(5, Math.min(s.maxCount * 2, Math.floor(factor * (config.apify.monthlyCapUsd * share) / (runsPerMonth * s.unitUsd))));
       const actor = typeof s.actor === 'function' ? s.actor(ctx) : s.actor;
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
