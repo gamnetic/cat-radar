@@ -27,37 +27,22 @@ export function apifySources() {
   const kw = a.keywords;
   const q = kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ');
   return [
-    // ---- X (70%) ----
+    // ---- X: one combined query per refresh (keywords + learned creators). The actor bills at least
+    //      50 tweets per query anyway, so we always take 50. ----
     {
-      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 0.55), actor: a.actors.x, map: fromX,
+      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 1), actor: a.actors.x, map: fromX, fixedCount: 50,
       build: (count, ctx) => {
-        const extra = ctx.extraKeywords.map((k) => `"${k}"`).join(' OR ');
-        return {
-          searchTerms: [`(${q}${extra ? ' OR ' + extra : ''}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`],
-          sort: 'Top', maxItems: count,
-        };
+        const extra = ctx.extraKeywords.map((k) => `"${k}"`);
+        const users = ctx.pickCreators('x', 20).map((u) => 'from:' + u);
+        const or = [q, ...extra, ...users].join(' OR ');
+        const time = ctx.xExactTime === false ? `since:${sinceDate()}` : `since_time:${Math.floor(Date.now() / 1000) - 86400}`;
+        return { searchTerms: [`(${or}) filter:videos min_faves:${a.xMinFaves} -filter:replies ${time}`], sort: 'Top', maxItems: count };
       },
     },
+    // ---- Instagram: hashtag results contain many old posts we still pay for -> only once a day ----
     {
-      id: 'x_creators', platform: 'x', weight: w('X_CREATORS', 0.15), actor: a.actors.x, map: fromX,
-      build: (count, ctx) => {
-        const users = ctx.pickCreators('x', 15);
-        if (!users.length) return null;
-        return { searchTerms: [`(${users.map((u) => 'from:' + u).join(' OR ')}) filter:videos min_faves:${Math.ceil(a.xMinFaves / 2)} since:${sinceDate()}`], sort: 'Latest', maxItems: count };
-      },
-    },
-    // ---- Instagram (30%) — no server-side like filter, so it's the pricier source ----
-    {
-      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 0.2), actor: a.actors.instagram, map: fromInstagram,
+      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 1), actor: a.actors.instagram, map: fromInstagram, fixedCount: 16, hours: [13],
       build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
-    },
-    {
-      id: 'ig_creators', platform: 'instagram', weight: w('IG_CREATORS', 0.1), actor: a.actors.instagramProfiles, map: fromInstagram,
-      build: (count, ctx) => {
-        const users = ctx.pickCreators('instagram', Math.max(1, Math.floor(count / 3)));
-        if (!users.length) return null;
-        return { directUrls: users.map((u) => `https://www.instagram.com/${u}/`), resultsType: 'posts', resultsLimit: Math.max(2, Math.floor(count / users.length)), onlyPostsNewerThan: '1 day' };
-      },
     },
     // ---- TikTok: off by default (WEIGHT_TT_SEARCH / WEIGHT_TT_CREATORS to enable) ----
     {

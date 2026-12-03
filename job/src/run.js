@@ -43,7 +43,7 @@ try {
     if (key && L.hour - slot <= 1 && !db.doneSlots.includes(key)) {
       run.kind = `刷新热榜 ${pad(slot)}:00`;
       db.doneSlots.push(key); // mark first so a crash doesn't make us burn budget twice
-      await P.collect(log);
+      await P.collect(log, { slotHour: slot });
       await P.buildList(log);
     } else {
       run.kind = '检查';

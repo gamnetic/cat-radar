@@ -86,8 +86,8 @@ async function planBudget(log) {
   const c = db.cost;
   const used = u?.usedUsd;
   if (used == null) {
-    log('读不到 Apify 用量，本次按保守预算 $0.03');
-    return { perRun: 0.03, perItem: c.perItemUsd ?? config.apify.estCostPer1k / 1000 };
+    log('读不到 Apify 用量');
+    return { used: null };
   }
   if (c.lastUsageUsd != null && c.itemsSinceLast > 0 && used >= c.lastUsageUsd) {
     const measured = (used - c.lastUsageUsd) / c.itemsSinceLast;
@@ -99,12 +99,13 @@ async function planBudget(log) {
   const runsLeft = Math.max(1, Math.floor(Math.max(0, (end - Date.now()) / 864e5) * config.slots.length) + 1);
   const perItem = c.perItemUsd ?? config.apify.estCostPer1k / 1000;
   const perRun = Math.max(0, (config.apify.monthlyCapUsd - used) / runsLeft);
-  log(`Apify 已用 $${used.toFixed(3)} / 上限 $${config.apify.monthlyCapUsd}，本周期约剩 ${runsLeft} 轮，本轮预算 $${perRun.toFixed(3)}（约 ${Math.floor(perRun / perItem)} 条）`);
-  return { perRun, perItem };
+  const daysLeft = Math.max(1, (end - Date.now()) / 864e5);
+  log(`Apify 本周期已用 $${used.toFixed(3)} / 上限 $${config.apify.monthlyCapUsd}，剩约 ${daysLeft.toFixed(0)} 天，平均每天可用 $${((config.apify.monthlyCapUsd - used) / daysLeft).toFixed(3)}`);
+  return { used };
 }
 
 // ---------- collect ----------
-export async function collect(log) {
+export async function collect(log, opts = {}) {
   const db = S.db;
   seedCreators();
   const fetched = [];
@@ -114,27 +115,29 @@ export async function collect(log) {
   } else if (!config.apify.token) {
     log('未设置 APIFY_TOKEN，无法抓取');
   } else {
-    const { perRun, perItem } = await planBudget(log);
-    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators };
-    // creator sources with an empty list give their budget to keyword search
-    const hasCreators = (pl) => Object.values(db.creators).some((c) => c.platform === pl);
-    const weight = (s) => {
-      const creatorsOf = { tt_search: ['tiktok', 'tt_creators'], x_search: ['x', 'x_creators'], ig_tags: ['instagram', 'ig_creators'] }[s.id];
-      if (creatorsOf && !hasCreators(creatorsOf[0])) return s.weight + (sources.find((x) => x.id === creatorsOf[1])?.weight || 0);
-      if (s.id.endsWith('creators') && !hasCreators(s.platform)) return 0;
-      return s.weight;
-    };
+    const { used } = await planBudget(log);
+    if (used != null && used >= config.apify.monthlyCapUsd) {
+      log('Apify 本周期额度已用到上限，本次不抓取');
+      return;
+    }
+    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators, xExactTime: db.xExactTime };
     const jobs = [];
-    const sources = src.apifySources();
-    for (const s of sources) {
-      if (!weight(s)) continue;
-      const budget = perRun * weight(s);
-      // each actor start has a fixed cost, so tiny runs are wasteful: at least 10 items, but only while there's budget left
-      const count = Math.min(200, Math.max(perRun > 0 ? 10 : 0, Math.floor(budget / perItem)));
-      if (count < 3) continue;
+    for (const s of src.apifySources()) {
+      if (!s.weight) continue;
+      if (s.hours && !(opts.slotHour != null && s.hours.includes(opts.slotHour))) continue; // e.g. IG once a day
+      const count = s.fixedCount || 20;
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
-      jobs.push({ id: s.id, fn: async () => (await runActor(s.actor, input, count, Math.max(0.5, budget * 1.3))).map(s.map) });
+      jobs.push({ id: s.id, fn: async () => {
+        let items = (await runActor(s.actor, input, count, 0.5)).map(s.map);
+        // X didn't understand since_time -> fall back to day precision once and remember
+        if (s.id === 'x_search' && !items.length && db.xExactTime !== false) {
+          db.xExactTime = false;
+          items = (await runActor(s.actor, s.build(count, { ...ctx, xExactTime: false }), count, 0.5)).map(s.map);
+          log('X 不支持精确到秒的时间条件，已改用按日期');
+        } else if (s.id === 'x_search' && items.length && db.xExactTime == null) db.xExactTime = true;
+        return items;
+      } });
     }
     const res = await Promise.allSettled(jobs.map((j) => j.fn()));
     res.forEach((r, i) => {
