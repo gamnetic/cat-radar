@@ -5,7 +5,7 @@
 - **GitHub Actions**（`job/`）每 30 分钟醒一次，按贝尔格莱德时间决定做什么：
   05:00 / 11:00 / 17:00 / 21:00 抓取 + 出选题（猫 3 个、热梗 3 个，可能晚几分钟），其余时间每小时更新免费源，每天清理 3 天前的内容
 - **Cloudflare R2** 存数据和视频（3 天内约 1GB，免费额度 10GB，流量免费）
-- **Cloudflare Worker**（`site/`）网站 + 登录，地址 `https://cats.henmeme.com`
+- **Cloudflare Worker**（`site/`）网站 + 登录，地址 `https://kissmeow.henmeme.com`
 
 ---
 
@@ -71,14 +71,14 @@ GitHub 头像 → **Settings → Developer settings → Personal access tokens �
 3. 部署完成后：Worker → **Settings → Variables and Secrets → Add**，类型选 **Secret**：
    - `APP_PASSWORD` = 登录密码
    - `GH_TOKEN` = 第 4 步的令牌
-4. Worker → **Settings → Domains & Routes → Add → Custom domain** → `cats.henmeme.com`
+4. Worker → **Settings → Domains & Routes → Add → Custom domain** → `kissmeow.henmeme.com`
 
 R2 绑定和静态文件配置都在 `site/wrangler.toml`，不用在后台手动加。
 
 ### 6. 第一次运行
 
 GitHub 仓库 → **Actions**（如果提示启用就点启用）→ 左边 **tick** → **Run workflow** → task 填 `round` → Run。
-3–6 分钟后打开 https://cats.henmeme.com ，登录，在「设置」里看运行日志。
+3–6 分钟后打开 https://kissmeow.henmeme.com ，登录，在「设置」里看运行日志。
 
 之后完全自动。
 
