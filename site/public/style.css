@@ -158,3 +158,7 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 0; 
 .vfoot a { color: #fff; }
 .vfoot button { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
 .vclose { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px; z-index: 21; border: 0; background: rgba(255,255,255,.15); color: #fff; width: 38px; height: 38px; border-radius: 50%; font-size: 18px; cursor: pointer; }
+
+/* read-only (not logged in): hide everything that changes data */
+.readonly #shareForm, .readonly #runBtn, .readonly .readonly-hide, .readonly [data-term] { display: none !important; }
+.login-btn { margin-left: auto; margin-right: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 10px; font-size: 13px; cursor: pointer; }

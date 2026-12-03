@@ -33,6 +33,7 @@ async function route(request, env) {
 
   if (m === 'POST' && POST[p]) return POST[p].onRequestPost(ctx());
   if (m === 'GET' && p === '/api/user') return user.onRequestGet(ctx());
+  if (p === '/api/me') return new Response('{}', { headers: { 'content-type': 'application/json' } });
   if (m === 'GET' && p.startsWith('/api/view/')) return view.onRequestGet(ctx({ name: decodeURIComponent(p.slice(10)) }));
   if (m === 'GET' && p === '/share') return shareTarget.onRequestGet(ctx());
   if (m === 'GET' && p.startsWith('/media/')) return media.onRequestGet(ctx({ path: p.slice(7).split('/').map(decodeURIComponent) }));

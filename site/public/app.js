@@ -6,6 +6,8 @@ const PLAT = { tiktok: 'TikTok', instagram: 'IG', x: 'X', web: '链接' };
 const XSTATUS = { none: 'X 上还没有 · 蓝海', emerging: 'X 上刚起 · 快做', saturated: 'X 上已泛滥' };
 
 const state = { tab: 'ideas', day: 0, slot: '', platform: '' };
+const me = { loggedIn: false, canLogin: false };
+const canEdit = () => me.loggedIn;
 
 // ---------- dates (Europe/Belgrade) ----------
 function dayDate(n) {
@@ -18,7 +20,7 @@ function dayDate(n) {
 // ---------- api ----------
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { location.href = '/login.html'; throw new Error('401'); }
+  if (r.status === 401) { location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search); throw new Error('401'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -60,7 +62,7 @@ function openViewer({ kind, src, type, url, key }) {
   if (kind === 'embed') inner = `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
   else if (type === 'image' || /\.(jpe?g|png|webp|gif|svg)(\?|$)/i.test(src)) inner = `<img src="${esc(src)}" referrerpolicy="no-referrer">`;
   else inner = `<video src="${esc(src)}" controls autoplay playsinline ${type === 'gif' ? 'loop' : ''}></video>`;
-  $('.vbox', v).innerHTML = inner + `<div class="vfoot"><a href="${esc(url)}" target="_blank" rel="noopener">原帖 ↗</a>${kind === 'embed' && key ? `<button data-save="${esc(key)}">播放不了？存到本站</button>` : ''}</div>`;
+  $('.vbox', v).innerHTML = inner + `<div class="vfoot"><a href="${esc(url)}" target="_blank" rel="noopener">原帖 ↗</a>${canEdit() && kind === 'embed' && key ? `<button data-save="${esc(key)}">播放不了？存到本站</button>` : ''}</div>`;
   v.hidden = false;
 }
 function closeViewer() { $('#viewer').hidden = true; $('#viewer .vbox').innerHTML = ''; }
@@ -161,10 +163,10 @@ function ideaCard(i) {
     ${i.sound ? `<div class="row"><b>配乐</b>🎵 ${esc(i.sound)}</div>` : ''}
     ${caption ? `<div class="caption"><span>${esc(caption)}</span><button data-copy="${esc(caption)}">复制</button></div>` : ''}
     ${similar.length ? `<div class="refs"><span class="hint">类似：</span>${similar.map((p) => `<div class="ref">${playerTile(p)}</div>`).join('')}</div>` : ''}
-    <div class="actions">
+    ${canEdit() ? `<div class="actions">
       <button class="done-btn ${i.status === 'done' ? 'active' : ''}" data-set="done">✓ 做了</button>
       <button class="skip-btn ${i.status === 'skip' ? 'active' : ''}" data-set="skip">跳过</button>
-    </div>
+    </div>` : ''}
   </article>`;
 }
 
@@ -196,7 +198,7 @@ function postCard(p) {
       <div class="txt">${esc(p.text)}</div>
       <div class="meta">${p.views != null ? '▶ ' + fmt(p.views) + ' · ' : ''}♥ ${fmt(p.likes)} · ${p.ageHours ?? '?'}h前${p.aiCat ? ' · <b class="ai">AI✓</b>' : ''}</div>
       <div class="meta">@${esc(p.author || '')}${p.fromCreator ? ' · 名单内' : ''}</div>
-      <div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener">原帖↗</a>${p.play?.kind !== 'r2' ? `<button class="mini" data-save="${esc(p.key)}">存到本站</button>` : ''}</div>
+      <div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener">原帖↗</a>${canEdit() && p.play?.kind !== 'r2' ? `<button class="mini" data-save="${esc(p.key)}">存到本站</button>` : ''}</div>
     </div></div>`;
 }
 $('#platFilter').onclick = (e) => {
@@ -239,7 +241,7 @@ function shareCard(s, r) {
       <div class="row"><b>为什么火</b>${esc(a.why_hot)}</div>
       ${shots ? `<details class="shots" open><summary>分镜 + 生成提示词</summary><ol>${shots}</ol></details>` : ''}
       ${caption ? `<div class="caption"><span>${esc(caption)}</span><button data-copy="${esc(caption)}">复制</button></div>` : ''}` : ''}
-    <div class="actions"><button data-del>删除</button></div>
+    ${canEdit() ? '<div class="actions"><button data-del>删除</button></div>' : ''}
   </article>`;
 }
 $('#shareList').addEventListener('click', async (e) => {
@@ -300,6 +302,13 @@ $('#runBtn').onclick = async () => {
 // ---------- boot ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const q = new URLSearchParams(location.search);
-setTab(q.get('tab') || 'ideas');
+$('#loginBtn')?.addEventListener('click', () => { location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search); });
+(async () => {
+  try { Object.assign(me, await api('/api/me')); } catch {}
+  document.documentElement.classList.toggle('readonly', !me.loggedIn);
+  const lb = $('#loginBtn');
+  if (lb) lb.hidden = me.loggedIn || !me.canLogin;
+  setTab(q.get('tab') || 'ideas');
+})();
 if (q.get('saved')) toast('已收藏 ✓ 1-3 分钟后出分析');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'ideas') loadIdeas(); });
