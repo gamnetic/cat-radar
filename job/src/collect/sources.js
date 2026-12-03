@@ -25,14 +25,15 @@ export function apifySources() {
   const kw = a.keywords;
   return [
     {
-      id: 'tt_search', platform: 'tiktok', weight: 0.4, actor: a.actors.tiktok, map: fromTikTok,
+      id: 'tt_search', platform: 'tiktok', weight: 0.4, actor: a.actors.tiktokSearch, map: fromTikTok,
       build: (count, ctx) => {
         const queries = [...new Set([...kw, ...ctx.extraKeywords])];
-        return {
-          searchQueries: queries, searchSection: '/video',
-          videoSearchSorting: 'MOST_LIKED', videoSearchDateFilter: 'PAST_24_HOURS', // only fresh, hottest first
-          resultsPerPage: Math.max(2, Math.ceil(count / queries.length)), ...TT_FLAGS,
-        };
+        const per = Math.max(2, Math.ceil(count / queries.length));
+        if (a.actors.tiktokSearch.startsWith('clockworks/')) {
+          return { searchQueries: queries, searchSection: '/video', videoSearchSorting: 'MOST_LIKED', videoSearchDateFilter: 'PAST_24_HOURS', resultsPerPage: per, ...TT_FLAGS };
+        }
+        // paul_44/tiktok-search
+        return { keywords: queries, dateRange: 'today', sortType: 'MOST_LIKED', maxItems: per, location: 'US' };
       },
     },
     {

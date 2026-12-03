@@ -24,28 +24,28 @@ const tags = (arr) =>
   Array.isArray(arr) ? arr.map((h) => (typeof h === 'string' ? h : h?.name || h?.title || h?.text)).filter(Boolean) : [];
 
 export function fromTikTok(o) {
-  const musicName = first(o, ['musicMeta.musicName', 'music.title', 'musicName']);
+  const musicName = first(o, ['musicMeta.musicName', 'music.title', 'musicName', 'song.title']);
   const musicAuthor = first(o, ['musicMeta.musicAuthor', 'music.authorName', 'music.author']);
   const slideshow = !!(o.isSlideshow || o.imagePost || (Array.isArray(o.slideshowImageLinks) && o.slideshowImageLinks.length));
   return {
     id: String(first(o, ['id', 'videoId', 'aweme_id']) ?? first(o, ['webVideoUrl', 'url'])),
     platform: 'tiktok',
     url: first(o, ['webVideoUrl', 'url', 'videoUrl']),
-    text: first(o, ['text', 'desc', 'description', 'caption']) || '',
-    author: first(o, ['authorMeta.name', 'author.uniqueId', 'author.username', 'authorName']),
-    followers: n(first(o, ['authorMeta.fans', 'author.followerCount', 'authorStats.followerCount'])),
+    text: first(o, ['text', 'desc', 'description', 'caption', 'title']) || '',
+    author: first(o, ['authorMeta.name', 'author.uniqueId', 'author.username', 'channel.username', 'authorName']),
+    followers: n(first(o, ['authorMeta.fans', 'author.followerCount', 'authorStats.followerCount', 'channel.followers'])),
     views: n(first(o, ['playCount', 'stats.playCount', 'views'])),
     likes: n(first(o, ['diggCount', 'stats.diggCount', 'likes', 'likeCount'])),
     comments: n(first(o, ['commentCount', 'stats.commentCount', 'comments'])),
     shares: n(first(o, ['shareCount', 'stats.shareCount', 'shares'])),
-    createdAt: iso(first(o, ['createTimeISO', 'createTime', 'createdAt', 'publishedAt'])),
-    thumb: first(o, ['videoMeta.coverUrl', 'covers.default', 'video.cover', 'coverUrl', 'thumbnail']),
+    createdAt: iso(first(o, ['createTimeISO', 'createTime', 'createdAt', 'publishedAt', 'uploadedAt'])),
+    thumb: first(o, ['videoMeta.coverUrl', 'covers.default', 'video.cover', 'coverUrl', 'thumbnail', 'video.thumbnail']),
     music: [musicName, musicAuthor].filter(Boolean).join(' - ') || null,
     hashtags: tags(first(o, ['hashtags', 'challenges'])),
     mediaType: slideshow ? 'image' : 'video',
     mediaUrl: slideshow
       ? first(o, ['slideshowImageLinks.0.downloadLink', 'slideshowImageLinks.0.tiktokLink'])
-      : first(o, ['mediaUrls.0', 'videoMeta.downloadAddr']), // usually empty -> yt-dlp
+      : first(o, ['mediaUrls.0', 'videoMeta.downloadAddr', 'downloadUrl']), // often empty -> yt-dlp
   };
 }
 

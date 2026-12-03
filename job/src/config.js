@@ -32,7 +32,8 @@ export const config = {
     monthlyCapUsd: num(env.APIFY_MONTHLY_CAP_USD, 4.6),
     estCostPer1k: num(env.APIFY_EST_COST_PER_1K, 1.0),
     actors: {
-      tiktok: env.APIFY_TIKTOK_ACTOR || 'clockworks/tiktok-scraper',
+      tiktok: env.APIFY_TIKTOK_ACTOR || 'clockworks/tiktok-scraper',          // creator profiles
+      tiktokSearch: env.APIFY_TIKTOK_SEARCH_ACTOR || 'paul_44/tiktok-search', // keyword search (cheaper)
       instagram: env.APIFY_INSTAGRAM_ACTOR || 'apify/instagram-hashtag-scraper',
       x: env.APIFY_X_ACTOR || 'apidojo/tweet-scraper',
     },
