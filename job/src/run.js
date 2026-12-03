@@ -1,5 +1,5 @@
 // Entry point, run by GitHub Actions every 30 min ("tick") or on demand from the website.
-//   TASK=auto    scheduled tick: publish slot (05/11/17/21 Belgrade) if due, otherwise hourly free sources
+//   TASK=auto    scheduled tick: publish slot (05/11/17/21 Belgrade) if due, otherwise just shares/media
 //   TASK=round   collect + publish ideas right now
 //   TASK=pending only process shares / download requests
 import { config } from './config.js';
@@ -19,6 +19,11 @@ const log = (m) => { run.log.push(`${hhmm()} ${m}`); console.log(m); };
 
 try {
   const L = local();
+  if ((db.version || 0) < 3) { // switched to AI cats: drop old real-cat / meme data, keep budget calibration
+    db.posts = {}; db.ideas = []; db.trends = {}; db.taste = []; db.doneSlots = []; db.creators = db.creators || {};
+    db.version = 3;
+    log('数据已升级为 AI 猫版本');
+  }
   P.syncTaste();
 
   if (db.lastCleanup !== L.date) {
@@ -40,10 +45,6 @@ try {
       db.doneSlots.push(key); // mark first so a crash doesn't make us burn budget twice
       await P.collect(log);
       await P.analyze(log, `${pad(slot)}:00`);
-    } else if (db.lastFree !== `${L.date} ${L.hour}`) {
-      run.kind = '免费源';
-      db.lastFree = `${L.date} ${L.hour}`;
-      await P.collectFree(log);
     } else {
       run.kind = '检查';
     }
@@ -52,7 +53,7 @@ try {
   }
 
   await P.processShares(log);
-  await P.downloads(log, deadline);
+  await P.media(log, deadline);
   run.ok = true;
 } catch (e) {
   run.ok = false;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fbf7f2">
-<title>猫猫热点雷达</title>
+<title>Kiss Meow · AI 猫雷达</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -13,16 +13,19 @@
 <body>
 <header>
   <div class="top">
-    <div class="brand"><img src="/icon.svg" alt=""><span>猫猫热点雷达</span></div>
+    <div class="brand"><img src="/icon.svg" alt=""><span>AI 猫雷达</span></div>
     <div class="days" id="days">
       <button data-day="0" class="on">今天</button>
       <button data-day="1">昨天</button>
       <button data-day="2">前天</button>
     </div>
   </div>
-  <div class="switch" id="colSwitch">
-    <button data-col="cat" class="on">🐱 猫<i id="cntCat"></i></button>
-    <button data-col="meme">🔥 热梗<i id="cntMeme"></i></button>
+  <div class="slots" id="slots">
+    <button data-slot="" class="on">全部<i></i></button>
+    <button data-slot="05">05:00<i></i></button>
+    <button data-slot="11">11:00<i></i></button>
+    <button data-slot="17">17:00<i></i></button>
+    <button data-slot="21">21:00<i></i></button>
   </div>
 </header>
 
@@ -35,17 +38,15 @@
     <div class="filters" id="platFilter">
       <button data-p="" class="on">全部</button>
       <button data-p="tiktok">TikTok</button>
-      <button data-p="instagram">IG</button>
       <button data-p="x">X</button>
-      <button data-p="reddit">Reddit</button>
+      <button data-p="instagram">IG</button>
     </div>
     <div id="postGrid" class="grid"></div>
-    <details class="trends"><summary>今日热搜词（原始）</summary><ul id="trendList"></ul></details>
   </section>
 
   <section id="shares" class="tab">
     <form id="shareForm" class="share-form">
-      <input name="url" placeholder="粘贴刷到的链接（TikTok / X / IG …）">
+      <input name="url" placeholder="粘贴刷到的 AI 猫视频链接（TikTok / X / IG …）">
       <input name="text" placeholder="备注（可选）">
       <button>收藏并分析</button>
     </form>
@@ -56,7 +57,7 @@
   <section id="status" class="tab">
     <div id="statusBox"></div>
     <button id="runBtn" class="primary">立即跑一轮（抓取 + 出选题）</button>
-    <p class="hint">平时全自动。手动跑会多花一点额度，后面的自动轮次会自动少抓一点补回来。后台运行在 GitHub 上，触发后 3-6 分钟出结果。</p>
+    <p class="hint">平时全自动。手动跑会多花一点额度，后面的自动轮次会自动少抓一点补回来。触发后 3-6 分钟出结果。</p>
     <div id="runLogs"></div>
   </section>
 </main>
@@ -68,7 +69,7 @@
   <button data-tab="status"><b>⚙️</b>设置</button>
 </nav>
 
-<div id="viewer" hidden><div class="vbox"></div></div>
+<div id="viewer" hidden><button class="vclose" aria-label="关闭">✕</button><div class="vbox"></div></div>
 <div id="toast"></div>
 <script src="/app.js"></script>
 </body>

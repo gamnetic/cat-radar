@@ -1,128 +1,94 @@
 import * as cheerio from 'cheerio';
 import { config } from '../config.js';
-import { fromTikTok, fromInstagram, fromX, fromReddit } from './normalize.js';
+import { fromTikTok, fromInstagram, fromX } from './normalize.js';
 
-const UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 export async function fetchText(url, opts = {}) {
   const r = await fetch(url, {
+    method: opts.method || 'GET',
     headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', ...(opts.headers || {}) },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(opts.timeout || 30_000),
+    redirect: 'follow',
   });
   if (!r.ok) throw new Error(`${new URL(url).host} HTTP ${r.status}`);
   return r.text();
 }
 
 const sinceDate = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-const perTag = (count, tags) => Math.max(3, Math.ceil(count / tags.length));
+const TT_FLAGS = { shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false };
 
-// ---------- Apify sources ----------
-// weight = share of that column's budget
-// build(count, extraTags) -> actor input
+// Budget shares (sum = 1). Creator sources fall back to search when the list is still empty.
+// build(count, ctx) -> actor input | null (null = skip this run)
 export function apifySources() {
   const a = config.apify;
+  const kw = a.keywords;
   return [
     {
-      id: 'cat_tiktok', column: 'cat', platform: 'tiktok', weight: 0.45, actor: a.actors.tiktok, map: fromTikTok,
-      build: (count, extra = []) => {
-        const hashtags = [...new Set([...a.catTiktokTags, ...extra])];
-        return { hashtags, resultsPerPage: perTag(count, hashtags), ...TT_FLAGS };
+      id: 'tt_search', platform: 'tiktok', weight: 0.4, actor: a.actors.tiktok, map: fromTikTok,
+      build: (count, ctx) => {
+        const queries = [...new Set([...kw, ...ctx.extraKeywords])];
+        return { searchQueries: queries, searchSection: '/video', resultsPerPage: Math.max(3, Math.ceil(count / queries.length)), ...TT_FLAGS };
       },
     },
     {
-      id: 'cat_instagram', column: 'cat', platform: 'instagram', weight: 0.25, actor: a.actors.instagram, map: fromInstagram,
-      build: (count) => ({ hashtags: a.catIgTags, resultsLimit: perTag(count, a.catIgTags) }),
+      id: 'tt_creators', platform: 'tiktok', weight: 0.25, actor: a.actors.tiktok, map: fromTikTok,
+      build: (count, ctx) => {
+        const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
+        if (!users.length) return null;
+        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', ...TT_FLAGS };
+      },
     },
     {
-      id: 'cat_x', column: 'cat', platform: 'x', weight: 0.3, actor: a.actors.x, map: fromX,
-      build: (count) => ({ searchTerms: [`${a.catXQuery} since:${sinceDate()}`], sort: 'Top', maxItems: count }),
+      id: 'x_search', platform: 'x', weight: 0.2, actor: a.actors.x, map: fromX,
+      build: (count) => ({
+        searchTerms: [`(${kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ')}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`],
+        sort: 'Top', maxItems: count,
+      }),
     },
     {
-      id: 'meme_tiktok', column: 'meme', platform: 'tiktok', weight: 0.6, actor: a.actors.tiktok, map: fromTikTok,
-      build: (count) => ({ hashtags: a.memeTiktokTags, resultsPerPage: perTag(count, a.memeTiktokTags), ...TT_FLAGS }),
+      id: 'x_creators', platform: 'x', weight: 0.08, actor: a.actors.x, map: fromX,
+      build: (count, ctx) => {
+        const users = ctx.pickCreators('x', 12);
+        if (!users.length) return null;
+        return { searchTerms: [`(${users.map((u) => 'from:' + u).join(' OR ')}) filter:media since:${sinceDate()}`], sort: 'Latest', maxItems: count };
+      },
     },
     {
-      id: 'meme_x', column: 'meme', platform: 'x', weight: 0.4, actor: a.actors.x, map: fromX,
-      build: (count) => ({ searchTerms: [`${a.memeXQuery} since:${sinceDate()}`], sort: 'Top', maxItems: count }),
+      id: 'ig_tags', platform: 'instagram', weight: 0.07, actor: a.actors.instagram, map: fromInstagram,
+      build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
     },
   ];
 }
 
-const TT_FLAGS = {
-  shouldDownloadVideos: false,
-  shouldDownloadCovers: false,
-  shouldDownloadSubtitles: false,
-  shouldDownloadSlideshowImages: false,
-};
-
-// ---------- Free sources ----------
-
-// Reddit blocks anonymous requests from cloud IPs (GitHub Actions). With a free Reddit "script" app
-// (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET) we use the official OAuth API instead.
-let redditToken = null;
-async function redditAuth() {
-  const { clientId, clientSecret } = config.reddit;
-  if (!clientId || !clientSecret) return null;
-  if (redditToken) return redditToken;
-  const r = await fetch('https://www.reddit.com/api/v1/access_token', {
-    method: 'POST',
-    headers: {
-      authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
-      'content-type': 'application/x-www-form-urlencoded',
-      'user-agent': 'cat-radar/1.0 (personal trend tool)',
-    },
-    body: 'grant_type=client_credentials',
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!r.ok) throw new Error(`Reddit OAuth HTTP ${r.status}`);
-  redditToken = (await r.json()).access_token;
-  return redditToken;
-}
-
-async function reddit(subs, column, limit = 40) {
-  const token = await redditAuth();
-  const path = `/r/${subs}/top?t=day&limit=${limit}&raw_json=1`;
-  const text = token
-    ? await fetchText(`https://oauth.reddit.com${path}`, { headers: { authorization: `Bearer ${token}`, 'user-agent': 'cat-radar/1.0 (personal trend tool)' } })
-    : await fetchText(`https://www.reddit.com${path.replace('/top?', '/top.json?')}`);
-  const j = JSON.parse(text);
-  return (j?.data?.children || [])
-    .map((c) => c.data)
-    .filter((d) => !d.over_18 && !d.stickied)
-    .map((d) => ({ ...fromReddit(d), column, _sub: d.subreddit }))
-    .filter((p) => p.mediaType) // only posts with a picture / gif / video
-    .filter((p) => column !== 'cat' || p._sub !== 'aww' || /cat|kitt|meow|purr/i.test(p.text));
-}
-
-export const redditCats = () =>
-  reddit('cats+aww+catvideos+catgifs+IllegallySmolCats+Catswhoyell+catsareassholes+StuffOnCats+CatsBeingCats', 'cat');
-
-export const redditMemes = () =>
-  reddit('memes+MemeVideos+funnyvideos+TikTokCringe+Unexpected', 'meme', 40);
-
-// text-only trend signals: [{ term, source, traffic? }]
-export async function googleTrends() {
-  const out = [];
-  for (const geo of ['US', 'GB']) {
-    const xml = await fetchText(`https://trends.google.com/trending/rss?geo=${geo}`);
-    const re = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>(?:[\s\S]*?<ht:approx_traffic>([\s\S]*?)<\/ht:approx_traffic>)?/g;
-    let m;
-    let k = 0;
-    while ((m = re.exec(xml)) && k++ < 20) out.push({ term: decode(m[1]), traffic: m[2] ? decode(m[2]) : null, source: `Google ${geo}` });
+// ---------- can this post be shown with the platform's own player? ----------
+// returns { kind:'embed'|'direct', src } or null (=> fall back to downloading into R2)
+export async function playable(p) {
+  try {
+    if (p.platform === 'x') {
+      if (p.mediaUrl && /video\.twimg\.com|pbs\.twimg\.com/.test(p.mediaUrl)) {
+        const r = await fetch(p.mediaUrl, { method: 'HEAD', signal: AbortSignal.timeout(15_000) });
+        if (r.ok) return { kind: 'direct', src: p.mediaUrl, type: p.mediaType || 'video' };
+      }
+      await fetchText(`https://publish.twitter.com/oembed?omit_script=1&url=${encodeURIComponent(p.url)}`);
+      return { kind: 'embed', src: `https://platform.twitter.com/embed/Tweet.html?id=${p.id}&dnt=true` };
+    }
+    if (p.platform === 'tiktok') {
+      const j = JSON.parse(await fetchText(`https://www.tiktok.com/oembed?url=${encodeURIComponent(p.url)}`));
+      const id = j.embed_product_id || p.id;
+      return { kind: 'embed', src: `https://www.tiktok.com/embed/v2/${id}` };
+    }
+    if (p.platform === 'instagram') {
+      const code = (p.url || '').match(/\/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/)?.[1];
+      if (!code) return null;
+      const html = await fetchText(`https://www.instagram.com/p/${code}/embed/captioned/`);
+      if (/EmbedIsBroken|This post is unavailable|isn't available/i.test(html)) return null;
+      return { kind: 'embed', src: `https://www.instagram.com/p/${code}/embed/` };
+    }
+  } catch {
+    return null;
   }
-  return out;
-}
-
-export async function xTrends() {
-  const out = [];
-  for (const [label, p] of [['X 全球', ''], ['X 美国', 'united-states/']]) {
-    const $ = cheerio.load(await fetchText(`https://trends24.in/${p}`));
-    $('.trend-card').first().find('li a').each((i, el) => {
-      if (i < 25) out.push({ term: $(el).text().trim(), source: label });
-    });
-  }
-  return out.filter((t) => t.term);
+  return null;
 }
 
 // ---------- oEmbed for shared links ----------
@@ -138,9 +104,4 @@ export async function oembed(url) {
   } catch {
     return null;
   }
-}
-
-function decode(s) {
-  return s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 }

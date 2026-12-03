@@ -23,13 +23,12 @@ header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 1
 .days button { border: 0; background: transparent; padding: 4px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .days button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
-.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 880px; margin: 10px auto 0; }
-.switch button { border: 2px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px; font-size: 17px; font-weight: 700; cursor: pointer; position: relative; }
-.switch button[data-col="cat"].on { border-color: var(--accent); background: var(--accent-soft); }
-.switch button[data-col="meme"].on { border-color: var(--meme); background: var(--meme-soft); }
-.switch i { font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; }
-.switch i:empty { display: none; }
-body.shares-mode .switch, body.status-mode .switch { display: none; }
+.slots { display: flex; gap: 6px; max-width: 880px; margin: 10px auto 0; overflow-x: auto; }
+.slots button { flex: 1; min-width: 62px; border: 2px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 4px; font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.slots button.on { border-color: var(--accent); background: var(--accent-soft); }
+.slots i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; vertical-align: 1px; }
+.slots i:empty { display: none; }
+body.posts-mode .slots, body.shares-mode .slots, body.status-mode .slots { display: none; }
 body.shares-mode .days, body.status-mode .days { visibility: hidden; }
 
 /* bottom nav */
@@ -128,3 +127,34 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 0; 
 .login-box input, .login-box button { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); }
 .login-box button { background: var(--accent); color: #fff; border: 0; font-weight: 600; cursor: pointer; }
 .err { color: var(--red); min-height: 1em; margin: 0; }
+
+/* idea card head: player + info */
+.head { display: flex; gap: 12px; align-items: flex-start; }
+.mainplay { flex: none; width: 128px; }
+.info { flex: 1; min-width: 0; }
+.stats { color: var(--muted); font-size: 13px; margin: 4px 0; }
+.stats a { color: var(--muted); }
+.m { border-radius: 10px; overflow: hidden; background: #2b2420 center/cover no-repeat; position: relative; cursor: pointer; }
+.m img { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
+.m.big { width: 128px; height: 200px; }
+.ref .m { width: 110px; height: 160px; }
+.post .m { aspect-ratio: 3/4; }
+.m .play { z-index: 1; }
+.m .tag { z-index: 2; }
+.shots { margin: 8px 0; background: #faf6f1; border-radius: 10px; padding: 8px 12px; }
+.shots summary { cursor: pointer; font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.shots ol { margin: 8px 0 2px; padding-left: 20px; }
+.shots li { margin: 8px 0; font-size: 14px; }
+.prompt { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+.prompt code { flex: 1; font-size: 12.5px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.prompt button { flex: none; border: 0; background: var(--ink); color: #fff; border-radius: 8px; padding: 4px 9px; cursor: pointer; font-size: 12px; }
+.refs { align-items: center; }
+.ai { color: var(--green); }
+/* viewer */
+#viewer .vbox { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 100vw); }
+#viewer iframe { width: min(400px, 96vw); height: min(760px, 82vh); border: 0; border-radius: 12px; background: #000; }
+#viewer video, #viewer img { max-width: 96vw; max-height: 82vh; border-radius: 12px; }
+.vfoot { display: flex; gap: 14px; align-items: center; }
+.vfoot a { color: #fff; }
+.vfoot button { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+.vclose { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px; z-index: 21; border: 0; background: rgba(255,255,255,.15); color: #fff; width: 38px; height: 38px; border-radius: 50%; font-size: 18px; cursor: pointer; }

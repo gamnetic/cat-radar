@@ -95,61 +95,57 @@ function parseJson(text) {
 const fmt = (v) => (v == null ? '-' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : String(v));
 
 function line(p) {
-  const text = (p.text || '').replace(/\s+/g, ' ').slice(0, 170);
-  return `[${p.ref}] ${p.platform} ${p.mediaType || ''} | score ${p.score}${p.hot ? ' | ACCELERATING' : ''} | views ${fmt(p.views)} | likes ${fmt(p.likes)} | ${p.ageHours}h old | followers ${fmt(p.followers)} | sound: ${p.music || '-'} | "${text}"`;
+  const text = (p.text || '').replace(/\s+/g, ' ').slice(0, 200);
+  return `[${p.ref}] ${p.platform} @${p.author || '?'}${p.fromCreator ? ' (known AI-cat creator)' : ''} | score ${p.score}${p.hot ? ' | ACCELERATING' : ''} | views ${fmt(p.views)} | likes ${fmt(p.likes)} | ${p.ageHours}h old | followers ${fmt(p.followers)} | sound: ${p.music || '-'} | "${text}"${p.hashtags?.length ? ' #' + p.hashtags.slice(0, 8).join(' #') : ''}`;
 }
 
-const BRIEF = `You are the content strategist for a cat-focused X (Twitter) account. The owner films her OWN cat(s) at home.
-She spots a fresh viral format or meme and re-enacts it with her own cat. X only pays for ORIGINAL content, so every idea must be something she can film herself.
-Audience: global, English-speaking. Write explanations in Simplified Chinese (for her); captions and hashtags in natural, punchy English for X.`;
+const BRIEF = `You are the content strategist for an X (Twitter) account that posts AI-GENERATED cat videos (cats made with AI video/image models — any style: realistic, cinematic, cartoon, cat soap-opera dramas, cats doing human jobs, etc.).
+The owner watches what AI-cat content is going viral and makes her own version with AI generation tools.
+Audience: global, English-speaking. Write explanations in Simplified Chinese (for her); prompts, captions and hashtags in English.`;
 
-const IDEA_SHAPE = `{
- "title": "short English name of the format/meme",
- "title_zh": "中文名",
- "why_hot": "为什么火、现在处于什么阶段（中文，1-2句）",
- "cat_version": "具体怎么用自己的猫拍：镜头、道具、怎么引导猫、剪辑节奏（中文，3-5句）",
- "sound": "配乐/音效，没有就空字符串",
+const PICK_SHAPE = `{
+ "ref": "ref id of the post",
+ "title": "short English name of what the video is",
+ "title_zh": "中文标题",
+ "why_hot": "为什么火：抓住了什么点、现在处于什么阶段（中文，1-2句）",
+ "storyboard": ["镜头1：……（中文，每个镜头一句，3-6个镜头）"],
+ "prompts": ["English generation prompt for shot 1: subject, action, setting, camera, lighting, style", "... one per storyboard shot"],
+ "style": "视觉风格（中文，如：写实电影感 / 皮克斯3D / 动漫）",
+ "sound": "配乐或音效建议，没有就空字符串",
  "difficulty": 1 | 2 | 3,
  "x_status": "none" | "emerging" | "saturated",
  "caption_en": "ready-to-post X caption, under 200 chars",
  "hashtags": ["max 3, no #"],
- "refs": ["ref ids of example posts from the lists, best first, max 3"]
+ "similar": ["up to 2 other ref ids of very similar videos"]
 }`;
 
-export async function analyzeSlot({ cat, meme, trends, avoid, done, skipped, saved, n }) {
+// One call per slot: classify which candidates are AI-generated cat videos and pick the best N.
+export async function analyzeSlot({ posts, avoid, done, skipped, saved, n }) {
   const prompt = `${BRIEF}
 
-All posts below were published within the last 24 hours. Ref ids in brackets.
-
-## A. Cat posts (TikTok / Instagram / X / Reddit)
-${cat.map(line).join('\n') || '(none)'}
-
-## B. General viral memes / trends posts (not cat-specific)
-${meme.map(line).join('\n') || '(none)'}
-
-## C. Trending search terms / X trends right now (text only)
-${trends.map((t) => `- ${t.term}${t.traffic ? ' (' + t.traffic + ')' : ''} [${t.source}]`).join('\n') || '(none)'}
+All posts below were published within the last 24 hours, found by keyword search or from accounts known to post AI cats. Ref ids in brackets.
+${posts.map(line).join('\n') || '(none)'}
 
 ## Her taste
-Already suggested recently — DO NOT repeat these or close variants: ${avoid.join(' | ') || '(none)'}
-She filmed: ${done.join(' | ') || '(nothing yet)'}
+Already picked recently — DO NOT pick the same video or a near-identical concept: ${avoid.join(' | ') || '(none)'}
+She made: ${done.join(' | ') || '(nothing yet)'}
 She skipped: ${skipped.join(' | ') || '(nothing yet)'}
 She saved while scrolling: ${saved.join(' | ') || '(none)'}
 
 ## Task
-Produce two separate lists:
-"cat": up to ${n} ideas from list A — repeatable cat FORMATS (same sound / gag structure / caption template). Skip one-off moments that can't be recreated on purpose.
-"meme": up to ${n} ideas from lists B and C — non-cat memes/trends that can be re-enacted funnily or cutely with a house cat. Skip news, politics, tragedies, sports results, celebrity gossip. refs must point to list B posts showing the original meme (empty if it only came from C).
-Quality over quantity: return FEWER than ${n} (even 0) if there aren't enough genuinely good, fresh ideas. Never pad.
-Judge x_status from the X posts in the lists ("none" = no cat version on X yet, "emerging" = 1-2, "saturated" = many). Prefer early, easy-to-film, fits her taste. Posts marked ACCELERATING are growing fast right now.
+1. Decide for EVERY post whether it is an AI-generated cat video (cat is the main subject AND it is AI-made: caption/hashtags mention AI, Sora/Veo/Kling/Runway/Midjourney/etc., the account is a known AI-cat creator, or the content is physically impossible for a real cat). Real-cat videos and non-cat AI videos are NOT AI cats.
+2. From the AI-cat posts, pick up to ${n} that are hottest and most worth recreating (prefer high score / ACCELERATING / small account going viral). Quality over quantity: fewer is fine, never pad with non-AI or weak posts.
+3. For each pick write a storyboard and one English generation prompt per shot so she can make her own version (change the specifics so it is not a copy).
 
-Return JSON only: {"cat":[IDEA...],"meme":[IDEA...]} where IDEA is:
-${IDEA_SHAPE}`;
+Return JSON only:
+{"ai_refs":["every ref you judged to be an AI cat video"],"picks":[PICK...]}
+where PICK is:
+${PICK_SHAPE}`;
 
   const out = await gemini(prompt);
   return {
-    cat: Array.isArray(out?.cat) ? out.cat.slice(0, n) : [],
-    meme: Array.isArray(out?.meme) ? out.meme.slice(0, n) : [],
+    aiRefs: Array.isArray(out?.ai_refs) ? out.ai_refs : [],
+    picks: Array.isArray(out?.picks) ? out.picks.slice(0, n) : [],
   };
 }
 
@@ -162,8 +158,8 @@ Caption/title: ${oembed?.title || '(unknown)'}
 Author: ${oembed?.author || '(unknown)'}
 Her note: ${text || '(none)'}
 
-You cannot watch the video; infer from caption, URL and note. Identify the meme/format and how she can make her own cat version.
+You cannot watch the video; infer from caption, URL and note. Explain why it works and how she can make her own AI-cat version.
 Return JSON only:
-{"title":"","title_zh":"","why_hot":"中文","cat_version":"中文，3-5句","sound":"","difficulty":1,"caption_en":"","hashtags":[],"search_terms":["1-3 single-word TikTok hashtags (no #) to find more of this format"]}`;
+{"title":"","title_zh":"","why_hot":"中文","storyboard":["镜头1：……"],"prompts":["English prompt per shot"],"style":"","sound":"","difficulty":1,"caption_en":"","hashtags":[],"search_terms":["1-3 short English search phrases to find more videos like this"]}`;
   return gemini(prompt);
 }

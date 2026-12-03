@@ -6,7 +6,7 @@ import { config } from './config.js';
 const emptyDb = () => ({
   posts: {}, ideas: [], trends: {}, taste: [], shareResults: {}, watchTerms: [], runs: [],
   geminiCalls: {}, cost: { perItemUsd: null, lastUsageUsd: null, itemsSinceLast: 0 }, lastUsage: null,
-  doneSlots: [], lastFree: '', lastCleanup: '', lastManualAt: '', downloadsDone: {},
+  doneSlots: [], lastFree: '', lastCleanup: '', lastManualAt: '', downloadsDone: {}, creators: {},
 });
 const emptyUser = () => ({ statuses: {}, shares: [], removedTerms: [], downloads: [], runRequestedAt: '' });
 
