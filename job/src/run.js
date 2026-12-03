@@ -8,6 +8,7 @@ import * as P from './pipeline.js';
 import { writeViews } from './views.js';
 
 const task = (process.env.TASK || 'auto').trim() || 'auto';
+if (task === 'probe') { await import('./probe.js'); process.exit(0); }
 const started = Date.now();
 const deadline = started + 22 * 60_000; // leave room inside the 30-min job timeout
 
