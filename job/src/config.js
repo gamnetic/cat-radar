@@ -38,7 +38,7 @@ export const config = {
     },
     // keyword search (matches caption / title, not just hashtags)
     keywords: list(env.AI_CAT_KEYWORDS, ['ai cat', 'ai cats', 'ai generated cat', 'cat ai video', 'ai kitten']),
-    xMinFaves: num(env.X_MIN_FAVES, 50),
+    xMinFaves: num(env.X_MIN_FAVES, 20),
     igHashtags: list(env.IG_HASHTAGS, ['aicat', 'aicats', 'aicatvideo']),
     // creators always followed in addition to the auto-learned list, e.g. "tiktok:someuser,x:otheruser"
     seedCreators: list(env.SEED_CREATORS, []),

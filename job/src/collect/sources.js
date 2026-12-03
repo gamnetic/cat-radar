@@ -28,7 +28,11 @@ export function apifySources() {
       id: 'tt_search', platform: 'tiktok', weight: 0.4, actor: a.actors.tiktok, map: fromTikTok,
       build: (count, ctx) => {
         const queries = [...new Set([...kw, ...ctx.extraKeywords])];
-        return { searchQueries: queries, searchSection: '/video', resultsPerPage: Math.max(3, Math.ceil(count / queries.length)), ...TT_FLAGS };
+        return {
+          searchQueries: queries, searchSection: '/video',
+          videoSearchSorting: 'MOST_LIKED', videoSearchDateFilter: 'PAST_24_HOURS', // only fresh, hottest first
+          resultsPerPage: Math.max(2, Math.ceil(count / queries.length)), ...TT_FLAGS,
+        };
       },
     },
     {
@@ -36,7 +40,7 @@ export function apifySources() {
       build: (count, ctx) => {
         const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
         if (!users.length) return null;
-        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', ...TT_FLAGS };
+        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', oldestPostDateUnified: 2, excludePinnedPosts: true, ...TT_FLAGS };
       },
     },
     {
