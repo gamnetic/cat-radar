@@ -1,11 +1,11 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (v) => (v == null ? '-' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v));
+const fmt = (v) => (v == null ? '-' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'k' : String(v));
 const PLAT = { tiktok: 'TikTok', instagram: 'IG', x: 'X', web: '链接' };
-const XSTATUS = { none: 'X 上还没有 · 蓝海', emerging: 'X 上刚起 · 快做', saturated: 'X 上已泛滥' };
+const STYLE = { photo: '写实', cinematic: '电影感', '3d': '3D', cartoon: '卡通', anime: '动漫', painting: '绘画', other: '其他' };
 
-const state = { tab: 'ideas', day: 0, slot: '', platform: '' };
+const state = { tab: 'list', day: 0, platform: '' };
 const me = { loggedIn: false, canLogin: false };
 const canEdit = () => me.loggedIn;
 
@@ -44,29 +44,24 @@ function toast(msg) {
 }
 
 // ---------- player ----------
-// p.play = { kind: 'embed'|'direct'|'r2'|'none', src, type }
-function playerTile(p, big = false) {
+function playerTile(p) {
   const play = p.play;
   const ok = play && play.kind !== 'none';
   const cover = p.thumb ? `<img src="${esc(p.thumb)}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.remove()">` : '';
   const label = `<span class="tag">${PLAT[p.platform] || p.platform || ''}${play?.kind === 'r2' ? ' · 本站' : ''}</span>`;
-  const state_ = !play ? '<div class="play small">准备中…</div>'
-    : ok ? '<div class="play">▶</div>' : '<div class="play small">无法内嵌 · 点开原帖</div>';
-  return `<div class="m ${big ? 'big' : ''}" data-kind="${esc(play?.kind || '')}" data-src="${esc(play?.src || '')}" data-type="${esc(play?.type || '')}" data-url="${esc(p.url || '')}" data-key="${esc(p.key || '')}">${cover}${label}${state_}</div>`;
+  const st = !play ? '<div class="play small">准备中…</div>' : ok ? '<div class="play">▶</div>' : '<div class="play small">无法内嵌 · 点开原帖</div>';
+  return `<div class="m big" data-kind="${esc(play?.kind || '')}" data-src="${esc(play?.src || '')}" data-type="${esc(play?.type || '')}" data-url="${esc(p.url || '')}" data-key="${esc(p.key || '')}">${cover}${label}${st}</div>`;
 }
-
 function openViewer({ kind, src, type, url, key }) {
   if (!src || kind === 'none' || !kind) { if (url) window.open(url, '_blank', 'noopener'); return; }
-  const v = $('#viewer');
   let inner;
   if (kind === 'embed') inner = `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
   else if (type === 'image' || /\.(jpe?g|png|webp|gif|svg)(\?|$)/i.test(src)) inner = `<img src="${esc(src)}" referrerpolicy="no-referrer">`;
   else inner = `<video src="${esc(src)}" controls autoplay playsinline ${type === 'gif' ? 'loop' : ''}></video>`;
-  $('.vbox', v).innerHTML = inner + `<div class="vfoot"><a href="${esc(url)}" target="_blank" rel="noopener">原帖 ↗</a>${canEdit() && kind === 'embed' && key ? `<button data-save="${esc(key)}">播放不了？存到本站</button>` : ''}</div>`;
-  v.hidden = false;
+  $('#viewer .vbox').innerHTML = inner + `<div class="vfoot"><a href="${esc(url)}" target="_blank" rel="noopener">原帖 ↗</a>${canEdit() && kind === 'embed' && key ? `<button data-save="${esc(key)}">播放不了？存到本站</button>` : ''}</div>`;
+  $('#viewer').hidden = false;
 }
 function closeViewer() { $('#viewer').hidden = true; $('#viewer .vbox').innerHTML = ''; }
-
 document.addEventListener('click', async (e) => {
   const tile = e.target.closest('.m');
   if (tile) return openViewer(tile.dataset);
@@ -85,7 +80,7 @@ function setTab(tab) {
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.tab').forEach((s) => s.classList.toggle('on', s.id === tab));
   document.body.className = tab + '-mode';
-  history.replaceState(null, '', tab === 'ideas' ? '/' : '/?tab=' + tab);
+  history.replaceState(null, '', tab === 'list' ? '/' : '/?tab=' + tab);
   refresh();
 }
 $$('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
@@ -94,120 +89,94 @@ $$('#days button').forEach((b) => (b.onclick = () => {
   $$('#days button').forEach((x) => x.classList.toggle('on', x === b));
   refresh();
 }));
-$$('#slots button').forEach((b) => (b.onclick = () => {
-  state.slot = b.dataset.slot;
-  $$('#slots button').forEach((x) => x.classList.toggle('on', x === b));
-  renderIdeas();
-}));
-
-function refresh() {
-  const fn = { ideas: loadIdeas, posts: loadPosts, shares: loadShares, status: loadStatus }[state.tab];
-  return fn().catch((e) => e.message !== '401' && toast('加载失败：' + e.message));
-}
-
-// ---------- ideas ----------
-let ideasCache = [];
-async function loadIdeas() {
-  const [d, user] = await Promise.all([view(`ideas-${dayDate(state.day)}.json`), api('/api/user')]);
-  ideasCache = (d.ideas || []).map((i) => ({ ...i, status: user.statuses[i.id]?.status || null }));
-  renderIdeas();
-}
-const slotOf = (i) => (i.slot || '').slice(0, 2);
-function renderIdeas() {
-  // counts of not-yet-handled ideas per slot
-  const open = {};
-  for (const i of ideasCache) if (!i.status) { open[slotOf(i)] = (open[slotOf(i)] || 0) + 1; open[''] = (open[''] || 0) + 1; }
-  $$('#slots button').forEach((b) => { $('i', b).textContent = open[b.dataset.slot] || ''; });
-
-  const ideas = ideasCache.filter((i) => !state.slot || slotOf(i) === state.slot);
-  const list = $('#ideaList');
-  if (!ideas.length) {
-    list.innerHTML = `<div class="empty">${state.day === 0 ? '这个时段还没有内容。<br>每天 05:00 / 11:00 / 17:00 / 21:00 左右各出 10 条。' : '这天这个时段没有内容'}</div>`;
-    return;
-  }
-  const groups = {};
-  for (const i of ideas) (groups[i.slot] ||= []).push(i);
-  const fresh = (i) => Date.now() - new Date(i.createdAt).getTime() < 3 * 3.6e6 && !i.status;
-  list.innerHTML = Object.keys(groups).sort().reverse().map((slot) => `
-    <div class="slot"><b>${esc(slot)}</b><span>${groups[slot].length} 条</span>${state.day === 0 && groups[slot].some(fresh) ? '<span class="new">新</span>' : ''}</div>
-    ${groups[slot].map(ideaCard).join('')}`).join('');
-}
-
-function ideaCard(i) {
-  const d = Math.min(3, Math.max(1, i.difficulty || 1));
-  const tags = (i.hashtags || []).map((h) => '#' + String(h).replace(/^#/, '')).join(' ');
-  const caption = [i.caption_en, tags].filter(Boolean).join('\n');
-  const [main, ...similar] = i.refItems || [];
-  const shots = (i.storyboard || []).map((s, k) => {
-    const pr = (i.prompts || [])[k];
-    return `<li><div>${esc(s)}</div>${pr ? `<div class="prompt"><code>${esc(pr)}</code><button data-copy="${esc(pr)}">复制</button></div>` : ''}</li>`;
-  }).join('');
-  const allPrompts = (i.prompts || []).map((p, k) => `Shot ${k + 1}: ${p}`).join('\n\n');
-  return `
-  <article class="card ${i.status || ''}" data-id="${esc(i.id)}">
-    <div class="head">
-      ${main ? `<div class="mainplay">${playerTile(main, true)}</div>` : ''}
-      <div class="info">
-        <h2>${esc(i.title_zh || i.title)}</h2>
-        <div class="sub">${esc(i.title)}</div>
-        ${main ? `<div class="stats">${main.views != null ? '▶ ' + fmt(main.views) + ' · ' : ''}♥ ${fmt(main.likes)} · ${main.ageHours ?? '?'}h 前${main.hot ? ' · 🔥正在爆' : ''}<br>@${esc(main.author || '')} <a href="${esc(main.url)}" target="_blank" rel="noopener">原帖↗</a></div>` : ''}
-        <div class="badges">
-          <span class="badge ${esc(i.x_status)}">${esc(XSTATUS[i.x_status] || 'X 状态未知')}</span>
-          <span class="badge">难度 ${'★'.repeat(d)}${'☆'.repeat(3 - d)}</span>
-          ${i.style ? `<span class="badge">${esc(i.style)}</span>` : ''}
-        </div>
-      </div>
-    </div>
-    <div class="row"><b>为什么火</b>${esc(i.why_hot)}</div>
-    ${shots ? `<details class="shots"><summary>分镜 + 生成提示词（${(i.storyboard || []).length} 个镜头）${allPrompts ? `<button class="mini" data-copy="${esc(allPrompts)}">复制全部</button>` : ''}</summary><ol>${shots}</ol></details>` : ''}
-    ${i.sound ? `<div class="row"><b>配乐</b>🎵 ${esc(i.sound)}</div>` : ''}
-    ${caption ? `<div class="caption"><span>${esc(caption)}</span><button data-copy="${esc(caption)}">复制</button></div>` : ''}
-    ${similar.length ? `<div class="refs"><span class="hint">类似：</span>${similar.map((p) => `<div class="ref">${playerTile(p)}</div>`).join('')}</div>` : ''}
-    ${canEdit() ? `<div class="actions">
-      <button class="done-btn ${i.status === 'done' ? 'active' : ''}" data-set="done">✓ 做了</button>
-      <button class="skip-btn ${i.status === 'skip' ? 'active' : ''}" data-set="skip">跳过</button>
-    </div>` : ''}
-  </article>`;
-}
-
-$('#ideaList').addEventListener('click', async (e) => {
-  const copy = e.target.closest('[data-copy]');
-  if (copy) { e.preventDefault(); await copyText(copy.dataset.copy); return toast('已复制'); }
-  const btn = e.target.closest('[data-set]');
-  if (!btn) return;
-  const idea = ideasCache.find((i) => i.id === btn.closest('.card').dataset.id);
-  const want = btn.classList.contains('active') ? null : btn.dataset.set;
-  idea.status = want;
-  renderIdeas();
-  toast(want === 'done' ? '记下了 🐱' : want === 'skip' ? '已跳过' : '已撤销');
-  try { await api('/api/idea-status', { id: idea.id, status: want, title: idea.title, column: 'cat' }); }
-  catch (err) { toast('保存失败：' + err.message); loadIdeas(); }
-});
-
-// ---------- posts ----------
-async function loadPosts() {
-  const d = await view(`posts-${dayDate(state.day)}.json`);
-  let posts = d.posts || [];
-  if (state.platform) posts = posts.filter((p) => p.platform === state.platform);
-  $('#postGrid').innerHTML = posts.length ? posts.map(postCard).join('') : '<div class="empty">没有数据</div>';
-}
-function postCard(p) {
-  return `<div class="post">
-    <div style="position:relative">${playerTile(p)}<span class="score">${p.score ?? '-'}</span>${p.hot ? '<span class="hot">🔥正在爆</span>' : ''}</div>
-    <div class="body">
-      <div class="txt">${esc(p.text)}</div>
-      <div class="meta">${p.views != null ? '▶ ' + fmt(p.views) + ' · ' : ''}♥ ${fmt(p.likes)} · ${p.ageHours ?? '?'}h前${p.aiCat ? ' · <b class="ai">AI✓</b>' : ''}</div>
-      <div class="meta">@${esc(p.author || '')}${p.fromCreator ? ' · 名单内' : ''}</div>
-      <div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener">原帖↗</a>${canEdit() && p.play?.kind !== 'r2' ? `<button class="mini" data-save="${esc(p.key)}">存到本站</button>` : ''}</div>
-    </div></div>`;
-}
-$('#platFilter').onclick = (e) => {
+$('#platFilter').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   state.platform = b.dataset.p;
   $$('#platFilter button').forEach((x) => x.classList.toggle('on', x === b));
-  loadPosts();
-};
+  renderList();
+});
+$('#hideDone').onchange = () => renderList();
+
+function refresh() {
+  const fn = { list: loadList, shares: loadShares, status: loadStatus }[state.tab];
+  return fn().catch((e) => e.message !== '401' && toast('加载失败：' + e.message));
+}
+
+// ---------- hot list ----------
+let listCache = [];
+let statuses = {};
+async function loadList() {
+  const [d, user] = await Promise.all([view(`list-${dayDate(state.day)}.json`), api('/api/user')]);
+  statuses = user.statuses || {};
+  listCache = d.posts || [];
+  renderList();
+}
+function renderList() {
+  const st = (p) => statuses[p.key]?.status || null;
+  const counts = { '': 0, x: 0, instagram: 0 };
+  for (const p of listCache) { counts['']++; counts[p.platform] = (counts[p.platform] || 0) + 1; }
+  $$('#platFilter button').forEach((b) => { $('i', b).textContent = counts[b.dataset.p] || ''; });
+  let posts = listCache.filter((p) => !state.platform || p.platform === state.platform);
+  if ($('#hideDone').checked) posts = posts.filter((p) => !st(p));
+  const box = $('#listBox');
+  if (!posts.length) {
+    box.innerHTML = `<div class="empty">${state.day === 0 ? '今天还没有上榜的 AI 猫。<br>每 4 小时自动刷新一次（01/05/09/13/17/21 点）。' : '这天没有数据'}</div>`;
+    return;
+  }
+  box.innerHTML = posts.map((p, i) => card(p, i + 1, st(p))).join('');
+}
+
+function card(p, rank, status) {
+  const a = p.analysis || {};
+  const d = Math.min(3, Math.max(1, a.difficulty || 1));
+  const tags = (a.hashtags || []).map((h) => '#' + String(h).replace(/^#/, '')).join(' ');
+  const caption = [a.caption_en, tags].filter(Boolean).join('\n');
+  const shots = (a.storyboard || []).map((s, k) => {
+    const pr = (a.prompts || [])[k];
+    return `<li><div>${esc(s)}</div>${pr ? `<div class="prompt"><code>${esc(pr)}</code><button data-copy="${esc(pr)}">复制</button></div>` : ''}</li>`;
+  }).join('');
+  const allPrompts = (a.prompts || []).map((x, k) => `Shot ${k + 1}: ${x}`).join('\n\n');
+  const listedAgo = p.listedAt ? Math.round((Date.now() - new Date(p.listedAt)) / 3.6e6) : null;
+  return `
+  <article class="card ${status || ''}" data-key="${esc(p.key)}">
+    <div class="head">
+      <div class="mainplay"><span class="rank">${rank}</span>${playerTile(p)}</div>
+      <div class="info">
+        <h2>${esc(a.title_zh || (p.text || '').slice(0, 40))}</h2>
+        <div class="sub">${esc(a.title || '')}</div>
+        <div class="speed">+${fmt(p.likesPerHour)} 赞/小时${p.hot ? ' <span class="hotb">🔥 正在加速</span>' : ''}</div>
+        <div class="stats">♥ ${fmt(p.likes)}${p.views != null ? ' · ▶ ' + fmt(p.views) : ''} · 发布 ${p.ageHours ?? '?'}h${p.followers ? ' · 粉丝 ' + fmt(p.followers) : ''}<br>@${esc(p.author || '')} <a href="${esc(p.url)}" target="_blank" rel="noopener">原帖↗</a>${listedAgo != null && state.day === 0 && listedAgo < 4 ? ' · <span class="new">新上榜</span>' : ''}</div>
+        <div class="badges">
+          ${p.realistic === true ? `<span class="badge none">写实✓${p.style && STYLE[p.style] ? ' · ' + STYLE[p.style] : ''}</span>` : p.realistic === 'unknown' ? '<span class="badge">风格未确认</span>' : ''}
+          ${a.difficulty ? `<span class="badge">难度 ${'★'.repeat(d)}${'☆'.repeat(3 - d)}</span>` : ''}
+        </div>
+      </div>
+    </div>
+    ${a.why_hot ? `<div class="row"><b>为什么火</b>${esc(a.why_hot)}</div>` : '<div class="row hint">分析生成中，下次刷新时补上</div>'}
+    ${shots ? `<details class="shots"><summary>分镜 + 生成提示词（${(a.storyboard || []).length} 个镜头）${allPrompts ? `<button class="mini" data-copy="${esc(allPrompts)}">复制全部</button>` : ''}</summary><ol>${shots}</ol></details>` : ''}
+    ${a.sound ? `<div class="row"><b>配乐</b>🎵 ${esc(a.sound)}</div>` : ''}
+    ${caption ? `<div class="caption"><span>${esc(caption)}</span><button data-copy="${esc(caption)}">复制</button></div>` : ''}
+    ${canEdit() ? `<div class="actions">
+      <button class="done-btn ${status === 'done' ? 'active' : ''}" data-set="done">✓ 做了</button>
+      <button class="skip-btn ${status === 'skip' ? 'active' : ''}" data-set="skip">跳过</button>
+    </div>` : ''}
+  </article>`;
+}
+$('#listBox').addEventListener('click', async (e) => {
+  const copy = e.target.closest('[data-copy]');
+  if (copy) { e.preventDefault(); await copyText(copy.dataset.copy); return toast('已复制'); }
+  const btn = e.target.closest('[data-set]');
+  if (!btn) return;
+  const key = btn.closest('.card').dataset.key;
+  const p = listCache.find((x) => x.key === key);
+  const want = btn.classList.contains('active') ? null : btn.dataset.set;
+  if (want) statuses[key] = { status: want }; else delete statuses[key];
+  renderList();
+  toast(want === 'done' ? '记下了 🐱' : want === 'skip' ? '已跳过' : '已撤销');
+  try { await api('/api/idea-status', { id: key, status: want, title: p?.analysis?.title || (p?.text || '').slice(0, 80), column: 'cat' }); }
+  catch (err) { toast('保存失败：' + err.message); loadList(); }
+});
 
 // ---------- shares ----------
 let sharePoll = 0;
@@ -228,12 +197,12 @@ function shareCard(s, r) {
   const shots = (a.storyboard || []).map((x, k) => `<li><div>${esc(x)}</div>${(a.prompts || [])[k] ? `<div class="prompt"><code>${esc(a.prompts[k])}</code><button data-copy="${esc(a.prompts[k])}">复制</button></div>` : ''}</li>`).join('');
   return `<article class="card" data-id="${esc(s.id)}">
     <div class="head">
-      ${s.url ? `<div class="mainplay">${playerTile({ url: s.url, platform: r.platform, thumb: r.thumb, play: r.play }, true)}</div>` : ''}
+      ${s.url ? `<div class="mainplay">${playerTile({ url: s.url, platform: r.platform, thumb: r.thumb, play: r.play })}</div>` : ''}
       <div class="info">
         <div class="sub">${new Date(s.createdAt).toLocaleString()}</div>
         ${s.text ? `<div class="row"><b>备注</b>${esc(s.text)}</div>` : ''}
         ${pending ? '<div class="row">⏳ 分析中…（1-3 分钟）</div>' : ''}
-        ${!pending && r.status === 'error' ? `<div class="row" style="color:var(--red)">分析失败：${esc(r.error)} <button class="mini" data-retry>重试</button></div>` : ''}
+        ${!pending && r.status === 'error' ? `<div class="row" style="color:var(--red)">分析失败：${esc(r.error)} ${canEdit() ? '<button class="mini" data-retry>重试</button>' : ''}</div>` : ''}
         ${!pending && r.status === 'done' ? `<h2>${esc(a.title_zh || a.title)}</h2><div class="sub">${esc(a.title)}</div>` : ''}
       </div>
     </div>
@@ -265,7 +234,7 @@ $('#shareForm').onsubmit = async (e) => {
 async function loadStatus() {
   const s = await view('status.json');
   if (!s.updatedAt) {
-    $('#statusBox').innerHTML = '<div class="empty">后台还没运行过，点下面的按钮跑一次。</div>';
+    $('#statusBox').innerHTML = '<div class="empty">后台还没运行过。</div>';
     $('#runLogs').innerHTML = '';
     return;
   }
@@ -273,13 +242,14 @@ async function loadStatus() {
   const creators = s.creators || [];
   $('#statusBox').innerHTML = `
     <div class="kv">
-      <div>出内容</div><div>每天 ${s.slots.map((h) => String(h).padStart(2, '0') + ':00').join(' / ')}（可能晚几分钟），每次 ${s.ideasPerSlot} 条</div>
+      <div>刷新</div><div>每天 ${(s.slots || []).map((h) => String(h).padStart(2, '0') + ':00').join(' / ')}（可能晚几分钟），每次最多新增 ${s.newPerRun} 条</div>
+      <div>门槛</div><div>X 点赞 ≥ ${s.thresholds?.xMinFaves} · IG 点赞 ≥ ${s.thresholds?.igMinLikes} · 只要 24 小时内 · 只要写实风</div>
       <div>后台更新</div><div>${new Date(s.updatedAt).toLocaleString()}</div>
       <div>Apify</div><div>${s.apify.configured ? (u?.usedUsd != null ? `本周期已用 $${u.usedUsd.toFixed(2)} / 上限 $${s.apify.capUsd}` : '已配置') : '❌ 未配置'}</div>
       <div>AI 模型</div><div>${s.gemini.configured ? `${esc(s.gemini.model)} · 今天 ${s.gemini.callsToday}/${s.gemini.cap} 次` : '❌ 未配置'}</div>
       ${s.mock ? '<div>模式</div><div>MOCK 演示数据</div>' : ''}
-      <div>搜索词</div><div>${(s.keywords || []).map((k) => `<span class="chip">${esc(k)}</span>`).join('')}${(s.watchTerms || []).map((w) => `<span class="chip">${esc(w.term)}<button data-term="${esc(w.term)}">×</button></span>`).join('')}</div>
-      <div>创作者名单</div><div>${creators.length ? creators.slice(0, 40).map((c) => `<span class="chip">${PLAT[c.platform] || c.platform} @${esc(c.user)} <small>${c.hits}</small></span>`).join('') + (creators.length > 40 ? ` …共 ${creators.length} 个` : '') : '<span class="hint">自动学习中，跑几轮就有了</span>'}</div>
+      <div>搜索词</div><div>${(s.keywords || []).map((k) => `<span class="chip">${esc(k)}</span>`).join('')}${(s.watchTerms || []).map((w) => `<span class="chip">${esc(w.term)}${canEdit() ? `<button data-term="${esc(w.term)}">×</button>` : ''}</span>`).join('')}</div>
+      <div>创作者名单</div><div>${creators.length ? creators.slice(0, 40).map((c) => `<span class="chip">${PLAT[c.platform] || c.platform} @${esc(c.user)} <small>${c.hits}</small></span>`).join('') + (creators.length > 40 ? ` …共 ${creators.length} 个` : '') : '<span class="hint">自动学习中</span>'}</div>
     </div>`;
   $('#runLogs').innerHTML = (s.runs || []).map((r, i) => `
     <details class="run" ${i === 0 ? 'open' : ''}><summary>${r.finishedAt ? (r.ok ? '✅' : '❌') : '⏳'} ${esc(r.kind)} · ${new Date(r.startedAt).toLocaleString()}</summary><pre>${esc((r.log || []).join('\n') || '（无事可做）')}</pre></details>`).join('');
@@ -292,10 +262,10 @@ $('#statusBox').addEventListener('click', async (e) => {
   toast('下次运行后生效');
 });
 $('#runBtn').onclick = async () => {
-  if (!confirm('现在跑一轮抓取 + 出选题？')) return;
+  if (!confirm('现在刷新一次热榜？')) return;
   try {
     const r = await api('/api/run', {});
-    toast(r.woke ? '已触发，3-6 分钟后回到“选题”查看' : '已记录，下一次定时运行（30 分钟内）会执行');
+    toast(r.woke ? '已触发，3-6 分钟后回到“热榜”查看' : '已记录，下一次定时运行（30 分钟内）会执行');
   } catch (e) { toast(e.message); }
 };
 
@@ -306,9 +276,8 @@ $('#loginBtn')?.addEventListener('click', () => { location.href = '/login.html?n
 (async () => {
   try { Object.assign(me, await api('/api/me')); } catch {}
   document.documentElement.classList.toggle('readonly', !me.loggedIn);
-  const lb = $('#loginBtn');
-  if (lb) lb.hidden = me.loggedIn || !me.canLogin;
-  setTab(q.get('tab') || 'ideas');
+  $('#loginBtn').hidden = me.loggedIn || !me.canLogin;
+  setTab(q.get('tab') || 'list');
+  if (q.get('saved')) toast('已收藏 ✓ 1-3 分钟后出分析');
 })();
-if (q.get('saved')) toast('已收藏 ✓ 1-3 分钟后出分析');
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'ideas') loadIdeas(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'list') loadList(); });

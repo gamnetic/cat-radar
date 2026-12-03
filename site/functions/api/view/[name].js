@@ -1,6 +1,6 @@
 import { json } from '../../../lib/common.js';
 
-const OK = /^((ideas|posts)-\d{4}-\d{2}-\d{2}|status|shares)\.json$/;
+const OK = /^((ideas|posts|list)-\d{4}-\d{2}-\d{2}|status|shares)\.json$/;
 
 // streams pre-computed JSON from R2 (written by the GitHub Actions job)
 export async function onRequestGet({ params, env }) {

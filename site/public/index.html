@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#fbf7f2">
-<title>Kiss Meow · AI 猫雷达</title>
+<title>Kiss Meow · AI 猫热榜</title>
+<meta name="description" content="每天更新：X 和 Instagram 上正在爆的写实风 AI 猫视频，附分镜和生成提示词。">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -13,7 +14,7 @@
 <body>
 <header>
   <div class="top">
-    <div class="brand"><img src="/icon.svg" alt=""><span>AI 猫雷达</span></div>
+    <div class="brand"><img src="/icon.svg" alt=""><span>AI 猫热榜</span></div>
     <button id="loginBtn" class="login-btn" hidden>登录</button>
     <div class="days" id="days">
       <button data-day="0" class="on">今天</button>
@@ -21,51 +22,39 @@
       <button data-day="2">前天</button>
     </div>
   </div>
-  <div class="slots" id="slots">
-    <button data-slot="" class="on">全部<i></i></button>
-    <button data-slot="05">05:00<i></i></button>
-    <button data-slot="11">11:00<i></i></button>
-    <button data-slot="17">17:00<i></i></button>
-    <button data-slot="21">21:00<i></i></button>
+  <div class="filters bar" id="platFilter">
+    <button data-p="" class="on">全部<i></i></button>
+    <button data-p="x">X<i></i></button>
+    <button data-p="instagram">Instagram<i></i></button>
+    <label class="hide-done"><input type="checkbox" id="hideDone"> 隐藏已处理</label>
   </div>
 </header>
 
 <main>
-  <section id="ideas" class="tab on">
-    <div id="ideaList"></div>
-  </section>
-
-  <section id="posts" class="tab">
-    <div class="filters" id="platFilter">
-      <button data-p="" class="on">全部</button>
-      <button data-p="tiktok">TikTok</button>
-      <button data-p="x">X</button>
-      <button data-p="instagram">IG</button>
-    </div>
-    <div id="postGrid" class="grid"></div>
+  <section id="list" class="tab on">
+    <div id="listBox"></div>
   </section>
 
   <section id="shares" class="tab">
     <form id="shareForm" class="share-form">
-      <input name="url" placeholder="粘贴刷到的 AI 猫视频链接（TikTok / X / IG …）">
+      <input name="url" placeholder="粘贴刷到的 AI 猫视频链接（X / IG / TikTok …）">
       <input name="text" placeholder="备注（可选）">
       <button>收藏并分析</button>
     </form>
-    <p class="hint">安卓：把网站“添加到主屏幕”后，在 TikTok / X 里点 分享 → 猫雷达 即可收藏。iPhone 请粘贴链接。</p>
+    <p class="hint">安卓：把网站“添加到主屏幕”后，在 X / IG 里点 分享 → 猫雷达 即可收藏。iPhone 请粘贴链接。</p>
     <div id="shareList"></div>
   </section>
 
   <section id="status" class="tab">
     <div id="statusBox"></div>
-    <button id="runBtn" class="primary">立即跑一轮（抓取 + 出选题）</button>
-    <p class="hint">平时全自动。手动跑会多花一点额度，后面的自动轮次会自动少抓一点补回来。触发后 3-6 分钟出结果。</p>
+    <button id="runBtn" class="primary">立即刷新一次热榜</button>
+    <p class="hint">平时每 4 小时自动刷新（01/05/09/13/17/21 点）。手动刷新会多花一点额度，后面会自动少抓一点补回来。触发后 3-6 分钟出结果。</p>
     <div id="runLogs"></div>
   </section>
 </main>
 
 <nav id="tabs">
-  <button data-tab="ideas" class="on"><b>💡</b>选题</button>
-  <button data-tab="posts"><b>📈</b>热帖</button>
+  <button data-tab="list" class="on"><b>🔥</b>热榜</button>
   <button data-tab="shares"><b>⭐</b>收藏</button>
   <button data-tab="status"><b>⚙️</b>设置</button>
 </nav>

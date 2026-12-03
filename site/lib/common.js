@@ -26,8 +26,8 @@ function belgradeDate(offsetDays = 0) {
 }
 
 function prune(u) {
-  const keep = belgradeDate(2); // today, yesterday, day before
-  for (const id of Object.keys(u.statuses)) if (id.slice(0, 10) < keep) delete u.statuses[id];
+  const cutoff = new Date(Date.now() - 4 * 864e5).toISOString(); // a bit more than the 3 days of content
+  for (const [id, v] of Object.entries(u.statuses)) if ((v.at || '') < cutoff) delete u.statuses[id];
   u.shares = u.shares.filter((s) => (s.createdAt || '').slice(0, 10) >= belgradeDate(3)).slice(-200);
   u.downloads = u.downloads.slice(-100);
   u.removedTerms = u.removedTerms.slice(-50);

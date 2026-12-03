@@ -28,7 +28,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 1
 .slots button.on { border-color: var(--accent); background: var(--accent-soft); }
 .slots i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; vertical-align: 1px; }
 .slots i:empty { display: none; }
-body.posts-mode .slots, body.shares-mode .slots, body.status-mode .slots { display: none; }
+body.shares-mode .bar, body.status-mode .bar { display: none; }
 body.shares-mode .days, body.status-mode .days { visibility: hidden; }
 
 /* bottom nav */
@@ -162,3 +162,17 @@ body.login { display: grid; place-items: center; min-height: 100vh; padding: 0; 
 /* read-only (not logged in): hide everything that changes data */
 .readonly #shareForm, .readonly #runBtn, .readonly .readonly-hide, .readonly [data-term] { display: none !important; }
 .login-btn { margin-left: auto; margin-right: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+
+/* hot list */
+.filters.bar { max-width: 880px; margin: 10px auto 0; align-items: center; }
+.filters.bar i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.filters.bar button.on i { background: #fff; color: var(--ink); }
+.filters.bar i:empty { display: none; }
+.hide-done { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
+.mainplay { position: relative; }
+.rank { position: absolute; left: -6px; top: -6px; z-index: 3; background: var(--ink); color: #fff; font-weight: 800; font-size: 13px; min-width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; padding: 0 6px; }
+.speed { font-weight: 800; color: var(--meme); margin: 4px 0 2px; }
+.hotb { font-size: 12px; background: var(--meme-soft); color: var(--meme); padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+.new { color: #fff; background: var(--meme); border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+
+.m.big .tag { top: auto; bottom: 6px; }

@@ -4,7 +4,8 @@ import * as r2 from './r2.js';
 import * as src from './collect/sources.js';
 import { runActor, usage } from './collect/apify.js';
 import { rescore, engagement } from './score.js';
-import { analyzeSlot, analyzeShare } from './analyze.js';
+import { classifyPosts, analyzePosts, analyzeShare } from './analyze.js';
+import { checkImage, visionAvailable } from './vision.js';
 import { download } from './media.js';
 import * as mock from './mock.js';
 
@@ -118,7 +119,7 @@ export async function collect(log) {
     // creator sources with an empty list give their budget to keyword search
     const hasCreators = (pl) => Object.values(db.creators).some((c) => c.platform === pl);
     const weight = (s) => {
-      const creatorsOf = { tt_search: ['tiktok', 'tt_creators'], x_search: ['x', 'x_creators'] }[s.id];
+      const creatorsOf = { tt_search: ['tiktok', 'tt_creators'], x_search: ['x', 'x_creators'], ig_tags: ['instagram', 'ig_creators'] }[s.id];
       if (creatorsOf && !hasCreators(creatorsOf[0])) return s.weight + (sources.find((x) => x.id === creatorsOf[1])?.weight || 0);
       if (s.id.endsWith('creators') && !hasCreators(s.platform)) return 0;
       return s.weight;
@@ -145,56 +146,78 @@ export async function collect(log) {
       } else log(`${j.id} 失败: ${String(r.reason?.message || r.reason).slice(0, 200)}`);
     });
   }
-  let kept = 0;
-  for (const { id, p } of fetched) if (upsert(p, id)) kept++;
-  log(`24 小时内的内容 ${kept} 条（丢弃旧内容 ${fetched.length - kept} 条），AI 猫创作者名单 ${Object.keys(db.creators).length} 个`);
+  let kept = 0, weak = 0;
+  for (const { id, p } of fetched) {
+    if (p.platform === 'instagram' && (p.likes || 0) < config.apify.igMinLikes) { weak++; continue; }
+    if (upsert(p, id)) kept++;
+  }
+  log(`24 小时内的内容 ${kept} 条（丢弃旧内容 ${fetched.length - kept - weak} 条，IG 点赞不足 ${weak} 条），创作者名单 ${Object.keys(db.creators).length} 个`);
   rescore(livePosts());
 }
 
-// ---------- analyze: classify AI cats + pick the hottest N ----------
-const TAKE = { tiktok: 35, x: 20, instagram: 8 };
-
-export async function analyze(log, slot) {
+// ---------- hot list: text check -> vision check (realistic) -> rank by climbing speed -> breakdown ----------
+export async function buildList(log) {
   const db = S.db;
   const live = livePosts();
   rescore(live);
-  const used = new Set(db.ideas.flatMap((i) => i.refs || []));
-  const posts = Object.entries(TAKE).flatMap(([plat, n]) =>
-    live.filter((p) => p.platform === plat && !used.has(p.key) && p.aiCat !== false)
-      .sort((a, b) => b.score - a.score).slice(0, n));
-  const refMap = {};
-  posts.forEach((p, i) => { p.ref = 'r' + i; refMap[p.ref] = p; });
-  log(`候选 ${posts.length} 条（已排除用过的和判定为非 AI 的）`);
-  if (!posts.length) return log('没有新的候选内容，本时段跳过');
 
-  const avoid = [...new Set([...db.ideas.map((i) => i.title), ...db.taste.slice(-40).map((t) => t.title)])].slice(-80);
-  const tasteOf = (s) => db.taste.filter((t) => t.status === s).slice(-15).map((t) => t.title);
-  const saved = Object.values(db.shareResults).filter((r) => r.analysis?.title).slice(-10).map((r) => r.analysis.title);
-  const n = config.ideasPerSlot;
-  const out = config.mock
-    ? mock.analysis(posts, n)
-    : await analyzeSlot({ posts, avoid, done: tasteOf('done'), skipped: tasteOf('skip'), saved, n });
-
-  // remember verdicts so non-AI posts aren't re-sent, and grow the creator list
-  const aiSet = new Set(out.aiRefs);
-  for (const p of posts) {
-    p.aiCat = aiSet.has(p.ref);
-    if (p.aiCat && p.score >= 40) learnCreator(p);
+  // 1) text classification for posts we haven't judged yet (strongest first)
+  const unjudged = live.filter((p) => p.aiCat == null).sort((a, b) => b.score - a.score).slice(0, 60);
+  if (unjudged.length) {
+    unjudged.forEach((p, i) => (p.ref = 'r' + i));
+    const verdict = config.mock ? mock.classify(unjudged) : await classifyPosts(unjudged);
+    const ai = new Set(verdict.ai), cartoon = new Set(verdict.cartoon);
+    for (const p of unjudged) {
+      p.aiCat = ai.has(p.ref);
+      if (cartoon.has(p.ref)) p.realistic = false;
+    }
+    log(`文字判断：${unjudged.length} 条中 AI 猫 ${ai.size} 条，明显卡通 ${cartoon.size} 条`);
   }
+
+  // 2) vision check on the strongest AI-cat candidates not yet looked at
+  const needVision = live.filter((p) => p.aiCat && p.realistic == null).sort((a, b) => b.score - a.score).slice(0, config.vision.perRun);
+  if (needVision.length) {
+    let real = 0, toon = 0, unknown = 0;
+    for (const p of needVision) {
+      const v = config.mock ? mock.vision(p) : visionAvailable() ? await checkImage(p.thumb) : null;
+      if (!v) { p.realistic = 'unknown'; unknown++; continue; }
+      p.style = v.style;
+      if (!v.cat) { p.aiCat = false; toon++; continue; }
+      p.realistic = v.realistic;
+      v.realistic ? real++ : toon++;
+    }
+    log(`看图判断：写实 ${real} 条，卡通/非猫 ${toon} 条，看不出 ${unknown} 条`);
+  }
+
+  // 3) the hot list = AI cats that are not cartoon, ranked by climbing speed
+  const eligible = live.filter((p) => p.aiCat && p.realistic !== false)
+    .sort((a, b) => b.score - a.score || b.likesPerHour - a.likesPerHour);
+  const fresh = eligible.filter((p) => !p.listedAt).slice(0, config.newPerRun);
+  const now = new Date().toISOString();
+  for (const p of fresh) { p.listedAt = now; p.listDate = today(); learnCreator(p); }
   pruneCreators();
 
-  const now = new Date().toISOString();
-  let made = 0;
-  for (const pick of out.picks) {
-    const main = refMap[pick.ref];
-    if (!main) continue;
-    main.aiCat = true;
-    const refs = [main.key, ...(pick.similar || []).map((r) => refMap[r]?.key).filter(Boolean)].slice(0, 3);
-    db.ideas.push({ ...pick, refs, column: 'cat', id: `${today()}-${slot.replace(':', '')}-${made}-${Math.random().toString(36).slice(2, 6)}`,
-      date: today(), slot, createdAt: now });
-    made++;
+  // 4) breakdown (why hot, storyboard, prompts, caption) for newly listed posts
+  if (fresh.length) {
+    fresh.forEach((p, i) => (p.ref = 'r' + i));
+    const tasteOf = (st) => db.taste.filter((t) => t.status === st).slice(-15).map((t) => t.title);
+    try {
+      const items = config.mock ? mock.items(fresh) : await analyzePosts(fresh, { done: tasteOf('done'), skipped: tasteOf('skip') });
+      const byRef = Object.fromEntries(fresh.map((p) => [p.ref, p]));
+      for (const it of items) if (byRef[it.ref]) { const { ref, ...rest } = it; byRef[it.ref].analysis = rest; }
+    } catch (e) { log('分析失败（下轮重试）：' + e.message.slice(0, 200)); }
   }
-  log(`判定 AI 猫 ${aiSet.size} 条，出选题 ${made} 个；创作者名单 ${Object.keys(db.creators).length} 个`);
+  // retry breakdowns that failed earlier
+  const missing = eligible.filter((p) => p.listedAt && !p.analysis && !fresh.includes(p)).slice(0, 8);
+  if (missing.length) {
+    missing.forEach((p, i) => (p.ref = 'r' + i));
+    try {
+      const items = config.mock ? mock.items(missing) : await analyzePosts(missing);
+      const byRef = Object.fromEntries(missing.map((p) => [p.ref, p]));
+      for (const it of items) if (byRef[it.ref]) { const { ref, ...rest } = it; byRef[it.ref].analysis = rest; }
+    } catch { /* next run */ }
+  }
+  log(`热榜新增 ${fresh.length} 条（今日合计 ${Object.values(db.posts).filter((p) => p.listDate === today()).length} 条）`);
 }
 
 // ---------- make referenced videos playable: platform player first, R2 copy only if that fails ----------
@@ -214,7 +237,7 @@ export async function media(log, deadline) {
     const id = d.key + d.at;
     if (!db.downloadsDone[id] && db.posts[d.key]) { targets.push({ t: db.posts[d.key], force: true }); db.downloadsDone[id] = 1; }
   }
-  for (const i of db.ideas) if (i.date >= keep) for (const k of i.refs || []) targets.push({ t: db.posts[k] });
+  for (const p of Object.values(db.posts)) if (p.listedAt && (p.listDate || p.date) >= keep) targets.push({ t: p });
   for (const s of S.user.shares) {
     const res = db.shareResults[s.id];
     if (res && s.url) targets.push({ t: Object.assign(res, { id: s.id, url: s.url, platform: res.platform || 'web', date: res.date || today() }) });
@@ -284,7 +307,7 @@ export async function processShares(log) {
 export function syncTaste() {
   const db = S.db;
   const keep = daysAgo(config.retainDays - 1);
-  const live = new Set(db.ideas.filter((i) => i.date >= keep).map((i) => i.id));
+  const live = new Set(Object.keys(db.posts));
   const from = new Date(Date.now() - config.tasteDays * 864e5).toISOString();
   db.taste = [
     ...db.taste.filter((t) => !live.has(t.ideaId)),
@@ -298,7 +321,7 @@ export async function cleanup(log) {
   const db = S.db;
   const keep = daysAgo(config.retainDays - 1);
   let n = 0;
-  for (const [k, p] of Object.entries(db.posts)) if (p.date < keep) { delete db.posts[k]; n++; }
+  for (const [k, p] of Object.entries(db.posts)) if ((p.listDate || p.date) < keep) { delete db.posts[k]; n++; }
   db.ideas = db.ideas.filter((i) => i.date >= keep);
   db.trends = {};
   for (const d of Object.keys(db.geminiCalls)) if (d < daysAgo(7)) delete db.geminiCalls[d];

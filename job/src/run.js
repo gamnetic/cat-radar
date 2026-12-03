@@ -19,10 +19,10 @@ const log = (m) => { run.log.push(`${hhmm()} ${m}`); console.log(m); };
 
 try {
   const L = local();
-  if ((db.version || 0) < 3) { // switched to AI cats: drop old real-cat / meme data, keep budget calibration
-    db.posts = {}; db.ideas = []; db.trends = {}; db.taste = []; db.doneSlots = []; db.creators = db.creators || {};
-    db.version = 3;
-    log('数据已升级为 AI 猫版本');
+  if ((db.version || 0) < 4) { // switched to AI cats: drop old real-cat / meme data, keep budget calibration
+    db.posts = {}; db.ideas = []; db.trends = {}; db.doneSlots = []; db.creators = db.creators || {};
+    db.version = 4;
+    log('数据已升级为 AI 猫热榜版本');
   }
   P.syncTaste();
 
@@ -35,16 +35,16 @@ try {
   if (manualWanted) {
     run.kind = '手动一轮';
     await P.collect(log);
-    await P.analyze(log, hhmm());
+    await P.buildList(log);
     db.lastManualAt = new Date().toISOString();
   } else if (task !== 'pending') {
     const slot = [...config.slots].reverse().find((h) => h <= L.hour);
     const key = slot != null ? `${L.date} ${slot}` : null;
-    if (key && L.hour - slot <= 2 && !db.doneSlots.includes(key)) {
-      run.kind = `出选题 ${pad(slot)}:00`;
+    if (key && L.hour - slot <= 1 && !db.doneSlots.includes(key)) {
+      run.kind = `刷新热榜 ${pad(slot)}:00`;
       db.doneSlots.push(key); // mark first so a crash doesn't make us burn budget twice
       await P.collect(log);
-      await P.analyze(log, `${pad(slot)}:00`);
+      await P.buildList(log);
     } else {
       run.kind = '检查';
     }

@@ -25,45 +25,55 @@ const w = (id, d) => (process.env['WEIGHT_' + id] !== undefined && process.env['
 export function apifySources() {
   const a = config.apify;
   const kw = a.keywords;
+  const q = kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ');
   return [
+    // ---- X (70%) ----
     {
-      id: 'tt_search', platform: 'tiktok', weight: w('TT_SEARCH', 0.75), actor: a.actors.tiktokSearch, map: fromTikTok,
+      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 0.55), actor: a.actors.x, map: fromX,
       build: (count, ctx) => {
-        const queries = [...new Set([...kw, ...ctx.extraKeywords])];
-        const per = Math.max(2, Math.ceil(count / queries.length));
-        if (a.actors.tiktokSearch.startsWith('clockworks/')) {
-          return { searchQueries: queries, searchSection: '/video', videoSearchSorting: 'MOST_LIKED', videoSearchDateFilter: 'PAST_24_HOURS', resultsPerPage: per, ...TT_FLAGS };
-        }
-        // paul_44/tiktok-search
-        return { keywords: queries, dateRange: 'today', sortType: 'MOST_LIKED', maxItems: per, location: 'US' };
+        const extra = ctx.extraKeywords.map((k) => `"${k}"`).join(' OR ');
+        return {
+          searchTerms: [`(${q}${extra ? ' OR ' + extra : ''}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`],
+          sort: 'Top', maxItems: count,
+        };
       },
     },
     {
-      id: 'tt_creators', platform: 'tiktok', weight: w('TT_CREATORS', 0.25), actor: a.actors.tiktok, map: fromTikTok,
+      id: 'x_creators', platform: 'x', weight: w('X_CREATORS', 0.15), actor: a.actors.x, map: fromX,
+      build: (count, ctx) => {
+        const users = ctx.pickCreators('x', 15);
+        if (!users.length) return null;
+        return { searchTerms: [`(${users.map((u) => 'from:' + u).join(' OR ')}) filter:videos min_faves:${Math.ceil(a.xMinFaves / 2)} since:${sinceDate()}`], sort: 'Latest', maxItems: count };
+      },
+    },
+    // ---- Instagram (30%) — no server-side like filter, so it's the pricier source ----
+    {
+      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 0.2), actor: a.actors.instagram, map: fromInstagram,
+      build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
+    },
+    {
+      id: 'ig_creators', platform: 'instagram', weight: w('IG_CREATORS', 0.1), actor: a.actors.instagramProfiles, map: fromInstagram,
+      build: (count, ctx) => {
+        const users = ctx.pickCreators('instagram', Math.max(1, Math.floor(count / 3)));
+        if (!users.length) return null;
+        return { directUrls: users.map((u) => `https://www.instagram.com/${u}/`), resultsType: 'posts', resultsLimit: Math.max(2, Math.floor(count / users.length)), onlyPostsNewerThan: '1 day' };
+      },
+    },
+    // ---- TikTok: off by default (WEIGHT_TT_SEARCH / WEIGHT_TT_CREATORS to enable) ----
+    {
+      id: 'tt_search', platform: 'tiktok', weight: w('TT_SEARCH', 0), actor: a.actors.tiktokSearch, map: fromTikTok,
+      build: (count, ctx) => {
+        const queries = [...new Set([...kw, ...ctx.extraKeywords])];
+        return { keywords: queries, dateRange: 'today', sortType: 'MOST_LIKED', maxItems: Math.max(2, Math.ceil(count / queries.length)), location: 'US', minPlayCount: 10000 };
+      },
+    },
+    {
+      id: 'tt_creators', platform: 'tiktok', weight: w('TT_CREATORS', 0), actor: a.actors.tiktok, map: fromTikTok,
       build: (count, ctx) => {
         const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
         if (!users.length) return null;
         return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', oldestPostDateUnified: '2', excludePinnedPosts: true, ...TT_FLAGS };
       },
-    },
-    {
-      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 0), actor: a.actors.x, map: fromX,
-      build: (count) => ({
-        searchTerms: [`(${kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ')}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`],
-        sort: 'Top', maxItems: count,
-      }),
-    },
-    {
-      id: 'x_creators', platform: 'x', weight: w('X_CREATORS', 0), actor: a.actors.x, map: fromX,
-      build: (count, ctx) => {
-        const users = ctx.pickCreators('x', 12);
-        if (!users.length) return null;
-        return { searchTerms: [`(${users.map((u) => 'from:' + u).join(' OR ')}) filter:media since:${sinceDate()}`], sort: 'Latest', maxItems: count };
-      },
-    },
-    {
-      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 0), actor: a.actors.instagram, map: fromInstagram,
-      build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
     },
   ];
 }

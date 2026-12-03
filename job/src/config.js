@@ -12,9 +12,9 @@ export const config = {
   tz: 'Europe/Belgrade',
   mock: env.MOCK === '1',
 
-  // local hours when a new batch is published (collect + analyze run together)
-  slots: [5, 11, 17, 21],
-  ideasPerSlot: num(env.IDEAS_PER_SLOT, 10),
+  // Belgrade hours when the hot list is refreshed (every 4h)
+  slots: [1, 5, 9, 13, 17, 21],
+  newPerRun: num(env.NEW_PER_RUN, 10),        // max new posts added to the hot list per refresh
   maxAgeHours: num(env.MAX_AGE_HOURS, 24),
   retainDays: 3,  // today + yesterday + day before
   tasteDays: 60,
@@ -35,12 +35,14 @@ export const config = {
       tiktok: env.APIFY_TIKTOK_ACTOR || 'clockworks/tiktok-scraper',          // creator profiles
       tiktokSearch: env.APIFY_TIKTOK_SEARCH_ACTOR || 'paul_44/tiktok-search', // keyword search (cheaper)
       instagram: env.APIFY_INSTAGRAM_ACTOR || 'apify/instagram-hashtag-scraper',
+      instagramProfiles: env.APIFY_INSTAGRAM_PROFILE_ACTOR || 'apify/instagram-scraper',
       x: env.APIFY_X_ACTOR || 'apidojo/tweet-scraper',
     },
     // keyword search (matches caption / title, not just hashtags)
-    keywords: list(env.AI_CAT_KEYWORDS, ['ai cat', 'ai cats', 'ai generated cat', 'cat ai video', 'ai kitten']),
-    xMinFaves: num(env.X_MIN_FAVES, 20),
-    igHashtags: list(env.IG_HASHTAGS, ['aicat', 'aicats', 'aicatvideo']),
+    keywords: list(env.AI_CAT_KEYWORDS, ['ai cat', 'ai cats', 'ai generated cat', 'ai kitten', 'aicat']),
+    xMinFaves: num(env.X_MIN_FAVES, 50),      // loose pre-filter done by X itself (we only pay for these)
+    igMinLikes: num(env.IG_MIN_LIKES, 100),   // IG can't pre-filter: applied after fetching
+    igHashtags: list(env.IG_HASHTAGS, ['aicat', 'aicats', 'aicatvideo', 'aianimals']),
     // creators always followed in addition to the auto-learned list, e.g. "tiktok:someuser,x:otheruser"
     seedCreators: list(env.SEED_CREATORS, []),
     maxCreators: num(env.MAX_CREATORS, 80),
@@ -56,11 +58,17 @@ export const config = {
     fallbackModel: env.LLM_FALLBACK_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   },
 
+  // vision check on thumbnails: keep only realistic-looking cats (no cartoon / anime / 3D)
+  vision: {
+    models: list(env.VISION_MODELS, ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct']),
+    perRun: num(env.VISION_PER_RUN, 12),
+  },
+
   gemini: {
     key: env.GEMINI_API_KEY || '',
     model: env.GEMINI_MODEL || 'gemini-flash-latest',
     fallbackModel: env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest',
-    dailyCap: num(env.GEMINI_DAILY_CAP, 15),
+    dailyCap: num(env.GEMINI_DAILY_CAP, 40),
   },
 
   media: {

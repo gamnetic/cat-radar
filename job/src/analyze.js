@@ -96,57 +96,55 @@ const fmt = (v) => (v == null ? '-' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v 
 
 function line(p) {
   const text = (p.text || '').replace(/\s+/g, ' ').slice(0, 200);
-  return `[${p.ref}] ${p.platform} @${p.author || '?'}${p.fromCreator ? ' (known AI-cat creator)' : ''} | score ${p.score}${p.hot ? ' | ACCELERATING' : ''} | views ${fmt(p.views)} | likes ${fmt(p.likes)} | ${p.ageHours}h old | followers ${fmt(p.followers)} | sound: ${p.music || '-'} | "${text}"${p.hashtags?.length ? ' #' + p.hashtags.slice(0, 8).join(' #') : ''}`;
+  return `[${p.ref}] ${p.platform} @${p.author || '?'}${p.fromCreator ? ' (known AI-cat creator)' : ''} | +${fmt(p.likesPerHour)} likes/h${p.hot ? ' ACCELERATING' : ''} | likes ${fmt(p.likes)} | views ${fmt(p.views)} | ${p.ageHours}h old | followers ${fmt(p.followers)} | "${text}"${p.hashtags?.length ? ' #' + p.hashtags.slice(0, 8).join(' #') : ''}`;
 }
 
-const BRIEF = `You are the content strategist for an X (Twitter) account that posts AI-GENERATED cat videos (cats made with AI video/image models — any style: realistic, cinematic, cartoon, cat soap-opera dramas, cats doing human jobs, etc.).
-The owner watches what AI-cat content is going viral and makes her own version with AI generation tools.
-Audience: global, English-speaking. Write explanations in Simplified Chinese (for her); prompts, captions and hashtags in English.`;
+const BRIEF = `You work for an X (Twitter) account that posts AI-GENERATED cat videos in a REALISTIC style (photorealistic / cinematic cats — never cartoon, anime or 3D-Pixar looks).
+The owner watches which realistic AI-cat videos are going viral and makes her own version with AI video tools.
+Audience: global, English-speaking. Explanations in Simplified Chinese (for her); prompts, captions and hashtags in English.`;
 
-const PICK_SHAPE = `{
- "ref": "ref id of the post",
+// Step 1 (cheap): which candidates are AI-generated cat videos, judged from text only.
+export async function classifyPosts(posts) {
+  const prompt = `${BRIEF}
+
+Posts (published within 24h). Ref ids in brackets:
+${posts.map(line).join('\n')}
+
+For each post decide: is it an AI-generated cat video (a cat is the main subject AND it is AI-made: caption/hashtags mention AI / Sora / Veo / Kling / Runway / Midjourney / Hailuo etc., the account is a known AI-cat creator, or the described action is impossible for a real cat)?
+Also flag posts whose text clearly says cartoon / anime / animation / pixar / 3d style.
+Return JSON only: {"ai":["refs that are AI cat videos"],"cartoon":["refs that are clearly cartoon/anime/3D style"]}`;
+  const out = await gemini(prompt);
+  return { ai: Array.isArray(out?.ai) ? out.ai : [], cartoon: Array.isArray(out?.cartoon) ? out.cartoon : [] };
+}
+
+const ITEM_SHAPE = `{
+ "ref": "ref id",
  "title": "short English name of what the video is",
  "title_zh": "中文标题",
  "why_hot": "为什么火：抓住了什么点、现在处于什么阶段（中文，1-2句）",
  "storyboard": ["镜头1：……（中文，每个镜头一句，3-6个镜头）"],
- "prompts": ["English generation prompt for shot 1: subject, action, setting, camera, lighting, style", "... one per storyboard shot"],
- "style": "视觉风格（中文，如：写实电影感 / 皮克斯3D / 动漫）",
+ "prompts": ["English generation prompt for shot 1 — photorealistic: subject, action, setting, camera, lens, lighting", "... one per shot"],
  "sound": "配乐或音效建议，没有就空字符串",
  "difficulty": 1 | 2 | 3,
- "x_status": "none" | "emerging" | "saturated",
  "caption_en": "ready-to-post X caption, under 200 chars",
- "hashtags": ["max 3, no #"],
- "similar": ["up to 2 other ref ids of very similar videos"]
+ "hashtags": ["max 3, no #"]
 }`;
 
-// One call per slot: classify which candidates are AI-generated cat videos and pick the best N.
-export async function analyzeSlot({ posts, avoid, done, skipped, saved, n }) {
+// Step 2: write the breakdown for the posts that made the hot list.
+export async function analyzePosts(posts, { done = [], skipped = [] } = {}) {
   const prompt = `${BRIEF}
 
-All posts below were published within the last 24 hours, found by keyword search or from accounts known to post AI cats. Ref ids in brackets.
-${posts.map(line).join('\n') || '(none)'}
+These realistic AI-cat videos are climbing fast right now. Ref ids in brackets:
+${posts.map(line).join('\n')}
 
-## Her taste
-Already picked recently — DO NOT pick the same video or a near-identical concept: ${avoid.join(' | ') || '(none)'}
-She made: ${done.join(' | ') || '(nothing yet)'}
+She made before: ${done.join(' | ') || '(nothing yet)'}
 She skipped: ${skipped.join(' | ') || '(nothing yet)'}
-She saved while scrolling: ${saved.join(' | ') || '(none)'}
 
-## Task
-1. Decide for EVERY post whether it is an AI-generated cat video (cat is the main subject AND it is AI-made: caption/hashtags mention AI, Sora/Veo/Kling/Runway/Midjourney/etc., the account is a known AI-cat creator, or the content is physically impossible for a real cat). Real-cat videos and non-cat AI videos are NOT AI cats.
-2. From the AI-cat posts, pick up to ${n} that are hottest and most worth recreating (prefer high score / ACCELERATING / small account going viral). Quality over quantity: fewer is fine, never pad with non-AI or weak posts.
-3. For each pick write a storyboard and one English generation prompt per shot so she can make her own version (change the specifics so it is not a copy).
-
-Return JSON only:
-{"ai_refs":["every ref you judged to be an AI cat video"],"picks":[PICK...]}
-where PICK is:
-${PICK_SHAPE}`;
-
+For EACH post explain why it works and give a shot-by-shot plan with one photorealistic English prompt per shot so she can make her own version (change the specifics so it is not a copy).
+Return JSON only: {"items":[ITEM...]} where ITEM is:
+${ITEM_SHAPE}`;
   const out = await gemini(prompt);
-  return {
-    aiRefs: Array.isArray(out?.ai_refs) ? out.ai_refs : [],
-    picks: Array.isArray(out?.picks) ? out.picks.slice(0, n) : [],
-  };
+  return Array.isArray(out?.items) ? out.items : [];
 }
 
 export async function analyzeShare({ url, text, oembed }) {
@@ -158,8 +156,8 @@ Caption/title: ${oembed?.title || '(unknown)'}
 Author: ${oembed?.author || '(unknown)'}
 Her note: ${text || '(none)'}
 
-You cannot watch the video; infer from caption, URL and note. Explain why it works and how she can make her own AI-cat version.
+You cannot watch the video; infer from caption, URL and note. Explain why it works and how she can make her own realistic AI-cat version.
 Return JSON only:
-{"title":"","title_zh":"","why_hot":"中文","storyboard":["镜头1：……"],"prompts":["English prompt per shot"],"style":"","sound":"","difficulty":1,"caption_en":"","hashtags":[],"search_terms":["1-3 short English search phrases to find more videos like this"]}`;
+{"title":"","title_zh":"","why_hot":"中文","storyboard":["镜头1：……"],"prompts":["English photorealistic prompt per shot"],"sound":"","difficulty":1,"caption_en":"","hashtags":[],"search_terms":["1-3 short English search phrases to find more videos like this"]}`;
   return gemini(prompt);
 }
