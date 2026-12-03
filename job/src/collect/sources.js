@@ -32,13 +32,12 @@ export function apifySources() {
     {
       id: 'x_search', platform: 'x', weight: w('X_SEARCH', 1), actor: a.actors.x, map: fromX, fixedCount: 50,
       build: (count, ctx) => {
+        // cat words AND ai words (posts rarely contain the exact phrase "ai cat")
         const extra = ctx.extraKeywords.map((k) => `"${k}"`);
-        const users = ctx.pickCreators('x', 20).map((u) => 'from:' + u);
-        const or = [q, ...extra, ...users].join(' OR ');
-        // X accepts since:YYYY-MM-DD_HH:MM:SS_UTC for second precision
-        const t = new Date(Date.now() - 864e5).toISOString().replace('T', '_').slice(0, 19) + '_UTC';
-        const time = ctx.xExactTime === false ? `since:${sinceDate()}` : `since:${t}`;
-        return { searchTerms: [`(${or}) filter:videos min_faves:${a.xMinFaves} -filter:replies ${time}`], sort: 'Top', maxItems: count };
+        const users = ctx.pickCreators('x', 15).map((u) => 'from:' + u);
+        const core = `(cat OR cats OR kitten OR kitty OR 猫) (ai OR sora OR veo OR kling OR hailuo OR runway OR midjourney OR aiart OR aivideo OR aigenerated OR "ai generated"${extra.length ? ' OR ' + extra.join(' OR ') : ''})`;
+        const who = users.length ? ` OR (${users.join(' OR ')})` : '';
+        return { searchTerms: [`(${core}${who}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`], sort: 'Top', maxItems: count };
       },
     },
     // ---- Instagram: hashtag results contain many old posts we still pay for -> only once a day ----

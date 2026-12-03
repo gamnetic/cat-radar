@@ -40,7 +40,7 @@ export const config = {
     },
     // keyword search (matches caption / title, not just hashtags)
     keywords: list(env.AI_CAT_KEYWORDS, ['ai cat', 'ai cats', 'ai generated cat', 'ai kitten', 'aicat']),
-    xMinFaves: num(env.X_MIN_FAVES, 50),      // loose pre-filter done by X itself (we only pay for these)
+    xMinFaves: num(env.X_MIN_FAVES, 30),      // loose pre-filter done by X itself (we only pay for these)
     igMinLikes: num(env.IG_MIN_LIKES, 100),   // IG can't pre-filter: applied after fetching
     igHashtags: list(env.IG_HASHTAGS, ['aicat', 'aicats', 'aicatvideo', 'aianimals']),
     // creators always followed in addition to the auto-learned list, e.g. "tiktok:someuser,x:otheruser"

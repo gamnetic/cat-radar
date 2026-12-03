@@ -120,7 +120,7 @@ export async function collect(log, opts = {}) {
       log('Apify 本周期额度已用到上限，本次不抓取');
       return;
     }
-    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators, xExactTime: db.xExactTime };
+    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators };
     const jobs = [];
     for (const s of src.apifySources()) {
       if (!s.weight) continue;
@@ -129,16 +129,8 @@ export async function collect(log, opts = {}) {
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
       jobs.push({ id: s.id, fn: async () => {
-        const raw = await runActor(s.actor, input, count, 0.5);
-        if (raw[0]) log(`${s.id} 原始字段：${JSON.stringify(raw[0]).slice(0, 600)}`);
-        let items = raw.map(s.map);
-        // X didn't understand since_time -> fall back to day precision once and remember
-        if (s.id === 'x_search' && !items.length && db.xExactTime !== false) {
-          db.xExactTime = false;
-          items = (await runActor(s.actor, s.build(count, { ...ctx, xExactTime: false }), count, 0.5)).map(s.map);
-          log('X 不支持精确到秒的时间条件，已改用按日期');
-        } else if (s.id === 'x_search' && items.length && db.xExactTime == null) db.xExactTime = true;
-        return items;
+        const raw = (await runActor(s.actor, input, count, 0.5)).filter((r) => r && !r.noResults);
+        return raw.map(s.map);
       } });
     }
     const res = await Promise.allSettled(jobs.map((j) => j.fn()));
