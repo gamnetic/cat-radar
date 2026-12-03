@@ -46,7 +46,7 @@ git push -u origin main
 | `APIFY_TOKEN` | Apify 的 token |
 | `CF_AI_TOKEN` | Cloudflare API 令牌（Workers AI 权限），AI 分析用，每天免费 |
 | `GEMINI_API_KEY` | 可选：Gemini 的 key（账号能用免费额度时作为备用） |
-| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | 可选：Reddit 应用凭证（不填则 Reddit 来源会被拦） |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | 可选：Reddit 应用凭证（需 Reddit 开发者审核；不填则跳过 Reddit） |
 | `R2_ACCOUNT_ID` | 第 2 步的 Account ID |
 | `R2_ACCESS_KEY_ID` | 第 2 步的 Access Key ID |
 | `R2_SECRET_ACCESS_KEY` | 第 2 步的 Secret Access Key |

@@ -8,6 +8,9 @@ import { analyzeSlot, analyzeShare } from './analyze.js';
 import { download } from './media.js';
 import * as mock from './mock.js';
 
+// Reddit blocks GitHub's IPs unless OAuth credentials are configured -> skip it quietly otherwise
+const redditOn = () => !!(config.reddit.clientId && config.reddit.clientSecret) || !!config.r2.localDir;
+
 // ---------- posts ----------
 const isFresh = (p) => {
   const t = p.createdAt ? new Date(p.createdAt).getTime() : null;
@@ -92,8 +95,10 @@ export async function collect(log) {
           fn: async () => (await runActor(s.actor, input, count, Math.max(0.5, budget * 1.3))).map(s.map) });
       }
     }
-    jobs.push({ name: 'reddit_cat', col: 'cat', fn: src.redditCats });
-    jobs.push({ name: 'reddit_meme', col: 'meme', fn: src.redditMemes });
+    if (redditOn()) {
+      jobs.push({ name: 'reddit_cat', col: 'cat', fn: src.redditCats });
+      jobs.push({ name: 'reddit_meme', col: 'meme', fn: src.redditMemes });
+    }
     const res = await Promise.allSettled(jobs.map((j) => j.fn()));
     res.forEach((r, i) => {
       const j = jobs[i];
@@ -114,7 +119,7 @@ export async function collect(log) {
 export async function collectFree(log) {
   if (config.mock) return log('MOCK：跳过免费源');
   const fetched = [];
-  for (const [name, col, fn] of [['reddit_cat', 'cat', src.redditCats], ['reddit_meme', 'meme', src.redditMemes]]) {
+  for (const [name, col, fn] of redditOn() ? [['reddit_cat', 'cat', src.redditCats], ['reddit_meme', 'meme', src.redditMemes]] : []) {
     try { fetched.push(...(await fn()).map((p) => ({ col, p }))); } catch (e) { log(`${name} 失败: ${e.message}`); }
   }
   await refreshTrends(log);
