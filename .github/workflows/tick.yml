@@ -50,6 +50,14 @@ jobs:
           APIFY_TIKTOK_ACTOR: ${{ vars.APIFY_TIKTOK_ACTOR }}
           APIFY_INSTAGRAM_ACTOR: ${{ vars.APIFY_INSTAGRAM_ACTOR }}
           APIFY_X_ACTOR: ${{ vars.APIFY_X_ACTOR }}
+          APIFY_TIKTOK_SEARCH_ACTOR: ${{ vars.APIFY_TIKTOK_SEARCH_ACTOR }}
+          AI_CAT_KEYWORDS: ${{ vars.AI_CAT_KEYWORDS }}
+          SEED_CREATORS: ${{ vars.SEED_CREATORS }}
+          WEIGHT_TT_SEARCH: ${{ vars.WEIGHT_TT_SEARCH }}
+          WEIGHT_TT_CREATORS: ${{ vars.WEIGHT_TT_CREATORS }}
+          WEIGHT_X_SEARCH: ${{ vars.WEIGHT_X_SEARCH }}
+          WEIGHT_X_CREATORS: ${{ vars.WEIGHT_X_CREATORS }}
+          WEIGHT_IG_TAGS: ${{ vars.WEIGHT_IG_TAGS }}
           APIFY_INPUT_CAT_TIKTOK: ${{ vars.APIFY_INPUT_CAT_TIKTOK }}
           APIFY_INPUT_CAT_INSTAGRAM: ${{ vars.APIFY_INPUT_CAT_INSTAGRAM }}
           APIFY_INPUT_CAT_X: ${{ vars.APIFY_INPUT_CAT_X }}

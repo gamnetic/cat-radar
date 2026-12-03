@@ -18,14 +18,16 @@ export async function fetchText(url, opts = {}) {
 const sinceDate = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 const TT_FLAGS = { shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false };
 
-// Budget shares (sum = 1). Creator sources fall back to search when the list is still empty.
+// Budget shares (sum = 1). Override with env WEIGHT_TT_SEARCH / WEIGHT_X_SEARCH ... (each actor start costs money, so few sources is cheaper)
+const w = (id, d) => (process.env['WEIGHT_' + id] !== undefined && process.env['WEIGHT_' + id] !== '' ? +process.env['WEIGHT_' + id] : d);
+// Creator sources fall back to search when the list is still empty.
 // build(count, ctx) -> actor input | null (null = skip this run)
 export function apifySources() {
   const a = config.apify;
   const kw = a.keywords;
   return [
     {
-      id: 'tt_search', platform: 'tiktok', weight: 0.4, actor: a.actors.tiktokSearch, map: fromTikTok,
+      id: 'tt_search', platform: 'tiktok', weight: w('TT_SEARCH', 0.75), actor: a.actors.tiktokSearch, map: fromTikTok,
       build: (count, ctx) => {
         const queries = [...new Set([...kw, ...ctx.extraKeywords])];
         const per = Math.max(2, Math.ceil(count / queries.length));
@@ -37,7 +39,7 @@ export function apifySources() {
       },
     },
     {
-      id: 'tt_creators', platform: 'tiktok', weight: 0.25, actor: a.actors.tiktok, map: fromTikTok,
+      id: 'tt_creators', platform: 'tiktok', weight: w('TT_CREATORS', 0.25), actor: a.actors.tiktok, map: fromTikTok,
       build: (count, ctx) => {
         const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
         if (!users.length) return null;
@@ -45,14 +47,14 @@ export function apifySources() {
       },
     },
     {
-      id: 'x_search', platform: 'x', weight: 0.2, actor: a.actors.x, map: fromX,
+      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 0), actor: a.actors.x, map: fromX,
       build: (count) => ({
         searchTerms: [`(${kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ')}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`],
         sort: 'Top', maxItems: count,
       }),
     },
     {
-      id: 'x_creators', platform: 'x', weight: 0.08, actor: a.actors.x, map: fromX,
+      id: 'x_creators', platform: 'x', weight: w('X_CREATORS', 0), actor: a.actors.x, map: fromX,
       build: (count, ctx) => {
         const users = ctx.pickCreators('x', 12);
         if (!users.length) return null;
@@ -60,7 +62,7 @@ export function apifySources() {
       },
     },
     {
-      id: 'ig_tags', platform: 'instagram', weight: 0.07, actor: a.actors.instagram, map: fromInstagram,
+      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 0), actor: a.actors.instagram, map: fromInstagram,
       build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
     },
   ];

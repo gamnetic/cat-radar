@@ -118,14 +118,18 @@ export async function collect(log) {
     // creator sources with an empty list give their budget to keyword search
     const hasCreators = (pl) => Object.values(db.creators).some((c) => c.platform === pl);
     const weight = (s) => {
-      if (s.id === 'tt_search' && !hasCreators('tiktok')) return s.weight + 0.25;
-      if (s.id === 'x_search' && !hasCreators('x')) return s.weight + 0.08;
+      const creatorsOf = { tt_search: ['tiktok', 'tt_creators'], x_search: ['x', 'x_creators'] }[s.id];
+      if (creatorsOf && !hasCreators(creatorsOf[0])) return s.weight + (sources.find((x) => x.id === creatorsOf[1])?.weight || 0);
+      if (s.id.endsWith('creators') && !hasCreators(s.platform)) return 0;
       return s.weight;
     };
     const jobs = [];
-    for (const s of src.apifySources()) {
+    const sources = src.apifySources();
+    for (const s of sources) {
+      if (!weight(s)) continue;
       const budget = perRun * weight(s);
-      const count = Math.min(200, Math.floor(budget / perItem)); // maxItems is the real cost cap
+      // each actor start has a fixed cost, so tiny runs are wasteful: at least 10 items, but only while there's budget left
+      const count = Math.min(200, Math.max(perRun > 0 ? 10 : 0, Math.floor(budget / perItem)));
       if (count < 3) continue;
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
