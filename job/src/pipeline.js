@@ -145,7 +145,8 @@ export async function collect(log, opts = {}) {
       if (r.status === 'fulfilled') {
         db.cost.itemsSinceLast += r.value.length;
         fetched.push(...r.value.map((p) => ({ id: j.id, p })));
-        log(`${j.id}: ${r.value.length} 条`);
+        const ages = r.value.map((p) => (p.createdAt ? (Date.now() - new Date(p.createdAt)) / 3.6e6 : null)).filter((x) => x != null).sort((a, b) => a - b);
+        log(`${j.id}: ${r.value.length} 条${ages.length ? `（发布时间：最新 ${ages[0].toFixed(0)}h 前，最旧 ${ages[ages.length - 1].toFixed(0)}h 前）` : ''}`);
       } else log(`${j.id} 失败: ${String(r.reason?.message || r.reason).slice(0, 200)}`);
     });
   }

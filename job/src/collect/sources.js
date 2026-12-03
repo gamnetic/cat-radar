@@ -35,7 +35,9 @@ export function apifySources() {
         const extra = ctx.extraKeywords.map((k) => `"${k}"`);
         const users = ctx.pickCreators('x', 20).map((u) => 'from:' + u);
         const or = [q, ...extra, ...users].join(' OR ');
-        const time = ctx.xExactTime === false ? `since:${sinceDate()}` : `since_time:${Math.floor(Date.now() / 1000) - 86400}`;
+        // X accepts since:YYYY-MM-DD_HH:MM:SS_UTC for second precision
+        const t = new Date(Date.now() - 864e5).toISOString().replace('T', '_').slice(0, 19) + '_UTC';
+        const time = ctx.xExactTime === false ? `since:${sinceDate()}` : `since:${t}`;
         return { searchTerms: [`(${or}) filter:videos min_faves:${a.xMinFaves} -filter:replies ${time}`], sort: 'Top', maxItems: count };
       },
     },
