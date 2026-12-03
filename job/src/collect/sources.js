@@ -43,7 +43,7 @@ export function apifySources() {
       build: (count, ctx) => {
         const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
         if (!users.length) return null;
-        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', oldestPostDateUnified: 2, excludePinnedPosts: true, ...TT_FLAGS };
+        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', oldestPostDateUnified: '2', excludePinnedPosts: true, ...TT_FLAGS };
       },
     },
     {
