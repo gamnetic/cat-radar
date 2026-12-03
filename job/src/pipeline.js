@@ -129,7 +129,9 @@ export async function collect(log, opts = {}) {
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
       jobs.push({ id: s.id, fn: async () => {
-        let items = (await runActor(s.actor, input, count, 0.5)).map(s.map);
+        const raw = await runActor(s.actor, input, count, 0.5);
+        if (raw[0]) log(`${s.id} 原始字段：${JSON.stringify(raw[0]).slice(0, 600)}`);
+        let items = raw.map(s.map);
         // X didn't understand since_time -> fall back to day precision once and remember
         if (s.id === 'x_search' && !items.length && db.xExactTime !== false) {
           db.xExactTime = false;
