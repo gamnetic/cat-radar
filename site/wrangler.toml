@@ -3,6 +3,7 @@
 name = "cat-radar"
 main = "worker.js"
 compatibility_date = "2025-01-01"
+keep_vars = true   # never wipe variables set in the dashboard on deploy
 
 [assets]
 directory = "./public"
