@@ -36,11 +36,14 @@ export const config = {
       tiktokSearch: env.APIFY_TIKTOK_SEARCH_ACTOR || 'paul_44/tiktok-search', // keyword search (cheaper)
       instagram: env.APIFY_INSTAGRAM_ACTOR || 'apify/instagram-hashtag-scraper',
       instagramProfiles: env.APIFY_INSTAGRAM_PROFILE_ACTOR || 'apify/instagram-scraper',
-      x: env.APIFY_X_ACTOR || 'apidojo/tweet-scraper',
+      x: env.APIFY_X_ACTOR || 'xquik/x-tweet-scraper', // apidojo is demo-only on the free plan
     },
     // keyword search (matches caption / title, not just hashtags)
     keywords: list(env.AI_CAT_KEYWORDS, ['ai cat', 'ai cats', 'ai generated cat', 'ai kitten', 'aicat']),
     xMinFaves: num(env.X_MIN_FAVES, 30),      // loose pre-filter done by X itself (we only pay for these)
+    ttMinPlays: num(env.TT_MIN_PLAYS, 20000), // TikTok: only videos with at least this many plays (filtered by the actor)
+    // monthly budget split
+    share: { x: num(env.SHARE_X, 0.5), tiktok: num(env.SHARE_TIKTOK, 0.3), instagram: num(env.SHARE_IG, 0.2) },
     igMinLikes: num(env.IG_MIN_LIKES, 100),   // IG can't pre-filter: applied after fetching
     igHashtags: list(env.IG_HASHTAGS, ['aicat', 'aicats', 'aicatvideo', 'aianimals']),
     // creators always followed in addition to the auto-learned list, e.g. "tiktok:someuser,x:otheruser"

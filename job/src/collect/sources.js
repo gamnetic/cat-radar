@@ -27,42 +27,42 @@ export function apifySources() {
   const kw = a.keywords;
   const q = kw.map((k) => (k.includes(' ') ? `"${k}"` : k)).join(' OR ');
   return [
-    // ---- X: one combined query per refresh (keywords + learned creators). The actor bills at least
-    //      50 tweets per query anyway, so we always take 50. ----
+    // Budget: monthly cap x share / (runs per month x estimated price per item) => items per run.
+    // ---- X (50%): one combined query per refresh (cat words AND ai words, plus learned creators) ----
     {
-      id: 'x_search', platform: 'x', weight: w('X_SEARCH', 1), actor: a.actors.x, map: fromX, fixedCount: 50,
+      id: 'x_search', platform: 'x', share: 'x', unitUsd: 0.00025, maxCount: 60, actor: a.actors.x, map: fromX,
       build: (count, ctx) => {
-        // cat words AND ai words (posts rarely contain the exact phrase "ai cat")
         const extra = ctx.extraKeywords.map((k) => `"${k}"`);
         const users = ctx.pickCreators('x', 15).map((u) => 'from:' + u);
-        const core = `(cat OR cats OR kitten OR kitty OR 猫) (ai OR sora OR veo OR kling OR hailuo OR runway OR midjourney OR aiart OR aivideo OR aigenerated OR "ai generated"${extra.length ? ' OR ' + extra.join(' OR ') : ''})`;
+        const core = `(cat OR cats OR kitten OR kitty) (ai OR sora OR veo OR kling OR hailuo OR runway OR midjourney OR aiart OR aivideo OR "ai generated"${extra.length ? ' OR ' + extra.join(' OR ') : ''})`;
         const who = users.length ? ` OR (${users.join(' OR ')})` : '';
-        return { searchTerms: [`(${core}${who}) filter:videos min_faves:${a.xMinFaves} -filter:replies since:${sinceDate()}`], sort: 'Top', maxItems: count };
+        const since = Math.floor(Date.now() / 1000) - 86400;
+        return { searchTerms: [`(${core}${who}) filter:videos min_faves:${a.xMinFaves} -filter:replies since_time:${since}`], queryType: 'Top', maxItems: count };
       },
     },
-    // ---- Instagram: hashtag results contain many old posts we still pay for -> only once a day ----
+    // ---- TikTok (30%): keyword search, today only, most liked first, min plays enforced by the actor ----
     {
-      id: 'ig_tags', platform: 'instagram', weight: w('IG_TAGS', 1), actor: a.actors.instagram, map: fromInstagram, fixedCount: 16, hours: [13],
-      build: (count) => ({ hashtags: a.igHashtags, resultsLimit: Math.max(3, Math.ceil(count / a.igHashtags.length)) }),
-    },
-    // ---- TikTok: off by default (WEIGHT_TT_SEARCH / WEIGHT_TT_CREATORS to enable) ----
-    {
-      id: 'tt_search', platform: 'tiktok', weight: w('TT_SEARCH', 0), actor: a.actors.tiktokSearch, map: fromTikTok,
+      id: 'tt_search', platform: 'tiktok', share: 'tiktok', unitUsd: 0.001, maxCount: 40, hours: [1, 9, 17], actor: a.actors.tiktokSearch, map: fromTikTok,
       build: (count, ctx) => {
         const queries = [...new Set([...kw, ...ctx.extraKeywords])];
-        return { keywords: queries, dateRange: 'today', sortType: 'MOST_LIKED', maxItems: Math.max(2, Math.ceil(count / queries.length)), location: 'US', minPlayCount: 10000 };
+        return { keywords: queries, dateRange: 'today', sortType: 'MOST_LIKED', minPlayCount: a.ttMinPlays, maxItems: Math.max(2, Math.ceil(count / queries.length)), location: 'US' };
       },
     },
+    // ---- Instagram (20%): once a day. Creators (only posts from the last day) once we know some, else hashtags ----
     {
-      id: 'tt_creators', platform: 'tiktok', weight: w('TT_CREATORS', 0), actor: a.actors.tiktok, map: fromTikTok,
+      id: 'ig', platform: 'instagram', share: 'instagram', unitUsd: 0.003, maxCount: 30, hours: [13],
+      actor: (ctx) => (ctx.hasCreators('instagram', 5) ? a.actors.instagramProfiles : a.actors.instagram), map: fromInstagram,
       build: (count, ctx) => {
-        const users = ctx.pickCreators('tiktok', Math.max(1, Math.floor(count / 3)));
-        if (!users.length) return null;
-        return { profiles: users, resultsPerPage: Math.max(2, Math.floor(count / users.length)), profileSorting: 'latest', oldestPostDateUnified: '2', excludePinnedPosts: true, ...TT_FLAGS };
+        if (ctx.hasCreators('instagram', 5)) {
+          const users = ctx.pickCreators('instagram', Math.min(15, count));
+          return { directUrls: users.map((u) => `https://www.instagram.com/${u}/`), resultsType: 'posts', resultsLimit: 2, onlyPostsNewerThan: '1 day' };
+        }
+        return { hashtags: a.igHashtags, resultsLimit: Math.max(2, Math.ceil(count / a.igHashtags.length)) };
       },
     },
   ];
 }
+
 
 // ---------- can this post be shown with the platform's own player? ----------
 // returns { kind:'embed'|'direct', src } or null (=> fall back to downloading into R2)

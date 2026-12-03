@@ -74,7 +74,8 @@ export function fromInstagram(o) {
 }
 
 export function fromX(o) {
-  const m = first(o, ['extendedEntities.media.0', 'extended_entities.media.0', 'media.0', 'entities.media.0']);
+  const m0 = first(o, ['extendedEntities.media.0', 'extended_entities.media.0', 'media.0', 'entities.media.0']);
+  const m = m0 && typeof m0 === 'object' ? m0 : null;
   const mtype = m?.type || null; // photo | video | animated_gif
   const variants = m?.video_info?.variants || m?.videoInfo?.variants || [];
   const bestMp4 = variants
@@ -85,18 +86,19 @@ export function fromX(o) {
     platform: 'x',
     url: first(o, ['url', 'twitterUrl', 'tweetUrl']),
     text: first(o, ['text', 'fullText', 'full_text']) || '',
-    author: first(o, ['author.userName', 'author.username', 'user.screen_name', 'username']),
-    followers: n(first(o, ['author.followers', 'author.followersCount', 'user.followers_count'])),
+    author: first(o, ['author.userName', 'author.username', 'authorUsername', 'user.screen_name', 'username']),
+    followers: n(first(o, ['author.followers', 'author.followersCount', 'authorFollowers', 'user.followers_count'])),
     views: n(first(o, ['viewCount', 'views', 'view_count'])),
     likes: n(first(o, ['likeCount', 'favoriteCount', 'favorite_count'])),
     comments: n(first(o, ['replyCount', 'reply_count'])),
     shares: (n(first(o, ['retweetCount', 'retweet_count'])) || 0) + (n(first(o, ['quoteCount', 'quote_count'])) || 0),
     createdAt: iso(first(o, ['createdAt', 'created_at'])),
-    thumb: m?.media_url_https || m?.media_url || null,
+    thumb: m?.media_url_https || m?.media_url || m?.thumbnail || m?.preview_image_url || m?.previewUrl
+      || first(o, ['thumbnailUrl', 'imageUrls.0', 'mediaUrls.0']) || null,
     music: null,
     hashtags: tags(first(o, ['entities.hashtags', 'hashtags'])),
-    mediaType: mtype === 'photo' ? 'image' : mtype === 'animated_gif' ? 'gif' : mtype === 'video' ? 'video' : null,
-    mediaUrl: mtype === 'photo' ? (m.media_url_https || m.media_url) : bestMp4 || null,
+    mediaType: o.videoUrls?.length ? 'video' : mtype === 'photo' ? 'image' : mtype === 'animated_gif' ? 'gif' : mtype === 'video' ? 'video' : null,
+    mediaUrl: first(o, ['videoUrls.0']) || (mtype === 'photo' ? (m.media_url_https || m.media_url) : bestMp4 || null),
   };
 }
 

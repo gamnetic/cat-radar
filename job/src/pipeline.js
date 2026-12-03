@@ -120,18 +120,20 @@ export async function collect(log, opts = {}) {
       log('Apify 本周期额度已用到上限，本次不抓取');
       return;
     }
-    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators };
+    const hasCreators = (pl, n = 1) => Object.values(db.creators).filter((c) => c.platform === pl).length >= n;
+    const ctx = { extraKeywords: db.watchTerms.slice(-3).map((w) => w.term), pickCreators, hasCreators };
     const jobs = [];
     for (const s of src.apifySources()) {
-      if (!s.weight) continue;
-      if (s.hours && !(opts.slotHour != null && s.hours.includes(opts.slotHour))) continue; // e.g. IG once a day
-      const count = s.fixedCount || 20;
+      const share = config.apify.share[s.share] || 0;
+      if (!share) continue;
+      if (s.hours && !(opts.slotHour != null ? s.hours.includes(opts.slotHour) : s.id !== 'ig')) continue; // IG never on manual runs
+      // items per run = (monthly cap x share) / (runs per month x price per item)
+      const runsPerMonth = (s.hours || config.slots).length * 30;
+      const count = Math.max(5, Math.min(s.maxCount, Math.floor((config.apify.monthlyCapUsd * share) / (runsPerMonth * s.unitUsd))));
+      const actor = typeof s.actor === 'function' ? s.actor(ctx) : s.actor;
       const input = config.apify.inputOverride(s.id) || s.build(count, ctx);
       if (!input) continue;
-      jobs.push({ id: s.id, fn: async () => {
-        const raw = (await runActor(s.actor, input, count, 0.5)).filter((r) => r && !r.noResults);
-        return raw.map(s.map);
-      } });
+      jobs.push({ id: s.id, fn: async () => (await runActor(actor, input, count, 0.5)).filter((r) => r && !r.noResults).map(s.map) });
     }
     const res = await Promise.allSettled(jobs.map((j) => j.fn()));
     res.forEach((r, i) => {
